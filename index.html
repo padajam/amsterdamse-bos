@@ -52,11 +52,28 @@
     .dier-bron { font-size:11px; opacity:.75; }
     .dier-link { display:inline-block; margin-top:4px; font-size:13px; }
     @media (max-width:600px) { #dieren { top:auto; bottom:28px; left:auto; right:12px; } }
+
+    /* rondkijken */
+    #stand { position:absolute; top:12px; left:50%; transform:translateX(-50%); display:flex; gap:4px; padding:5px; }
+    #stand button { border:0; border-radius:14px; padding:8px 14px; background:var(--licht); font:inherit; font-size:14px; cursor:pointer; }
+    #stand button.actief { background:var(--geel); font-weight:700; }
+    #tip { position:absolute; top:62px; left:50%; transform:translateX(-50%); padding:8px 14px; font-size:13px; transition:opacity .6s; pointer-events:none; text-align:center; max-width:80vw; }
+    #tip.weg { opacity:0; }
+    #map.kijken, #map.kijken .maplibregl-canvas { cursor:grab; }
+    #map.kijken.slepen, #map.kijken.slepen .maplibregl-canvas { cursor:grabbing; }
+    @media (max-width:600px) { #stand { top:auto; bottom:12px; } #tip { top:12px; } }
     @media (max-width:600px) { #legenda { display:none; } }
   </style>
 </head>
 <body>
 <div id="map"></div>
+
+
+<div id="stand" class="kaart">
+  <button id="stand-kaart" class="actief">🗺️ Kaart</button>
+  <button id="stand-kijken">👀 Rondkijken</button>
+</div>
+<div id="tip" class="kaart"></div>
 
 <div id="niveau" class="kaart">
   <h1>🌳 Amsterdamse Bos</h1>
@@ -70,6 +87,7 @@
   <button data-niveau="bomen">🌳 Bomen</button>
   <button data-niveau="detail">🔍 Eén boom</button>
   <button data-niveau="micro">🔬 Microscoop</button>
+  <button id="wandel">🥾 Wandel in het bos</button>
 </div>
 
 <div id="legenda" class="kaart">
@@ -167,7 +185,7 @@ function maakBomen(data) {
 const map = new maplibregl.Map({
   container: 'map',
   style: 'https://tiles.openfreemap.org/styles/liberty',
-  center: [4.835, 52.319], zoom: 12, pitch: 20, bearing: -10, maxZoom: 20.5
+  center: [4.835, 52.319], zoom: 12, pitch: 20, bearing: -10, maxZoom: 20.5, maxPitch: 85
 });
 map.addControl(new maplibregl.NavigationControl());
 map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }));
@@ -244,11 +262,11 @@ function updateNiveau() {
   huidig = n;
   document.getElementById('niveau-naam').textContent = n.naam;
   document.getElementById('niveau-tekst').textContent = n.tekst;
-  document.querySelectorAll('#knoppen button').forEach(b => b.classList.toggle('actief', b.dataset.niveau === n.id));
+  document.querySelectorAll('#knoppen button[data-niveau]').forEach(b => b.classList.toggle('actief', b.dataset.niveau === n.id));
 }
 map.on('zoom', updateNiveau);
 
-document.querySelectorAll('#knoppen button').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('#knoppen button[data-niveau]').forEach(b => b.addEventListener('click', () => {
   const n = NIVEAUS.find(x => x.id === b.dataset.niveau);
   if (n.id === 'detail' || n.id === 'micro') {
     // vlieg naar de oudste boom, die is het mooiste om te bekijken
@@ -454,6 +472,63 @@ function updateWoud() {
 let woudTimer;
 map.on('moveend', () => { clearTimeout(woudTimer); woudTimer = setTimeout(updateWoud, 150); });
 map.on('load', () => laadBosgebieden().catch(e => { woudStatus('Het bos kon nu niet geladen worden.'); console.warn(e); }));
+
+
+/* ---------- rondkijken: slepen om rond te kijken, scrollen of knijpen om te zoomen ---------- */
+const kaartEl = document.getElementById('map'), tipEl = document.getElementById('tip');
+let kijkStand = false, sleep = null, tipTimer;
+function toonTip(tekst, ms = 6000) {
+  tipEl.textContent = tekst; tipEl.classList.remove('weg');
+  clearTimeout(tipTimer); tipTimer = setTimeout(() => tipEl.classList.add('weg'), ms);
+}
+function zetStand(kijken) {
+  kijkStand = kijken;
+  document.getElementById('stand-kaart').classList.toggle('actief', !kijken);
+  document.getElementById('stand-kijken').classList.toggle('actief', kijken);
+  kaartEl.classList.toggle('kijken', kijken);
+  if (kijken) { map.dragPan.disable(); map.touchPitch.disable(); toonTip('👀 Sleep om rond te kijken. Scroll of knijp om in te zoomen.'); }
+  else        { map.dragPan.enable();  map.touchPitch.enable();  toonTip('🗺️ Sleep om de kaart te verschuiven. Ctrl + slepen of twee vingers om te kantelen.'); }
+}
+document.getElementById('stand-kaart').onclick = () => zetStand(false);
+document.getElementById('stand-kijken').onclick = () => zetStand(true);
+
+// één vinger of muis: draai en kantel de camera
+kaartEl.addEventListener('pointerdown', e => {
+  if (!kijkStand || e.button !== 0 || e.target.closest('.maplibregl-ctrl, .maplibregl-popup, .dier')) return;
+  sleep = { x:e.clientX, y:e.clientY, id:e.pointerId, n:0 };
+  kaartEl.classList.add('slepen');
+});
+window.addEventListener('pointermove', e => {
+  if (!sleep || e.pointerId !== sleep.id) return;
+  const dx = e.clientX - sleep.x, dy = e.clientY - sleep.y; sleep.x = e.clientX; sleep.y = e.clientY;
+  map.setBearing(map.getBearing() - dx * 0.35);
+  map.setPitch(Math.max(0, Math.min(85, map.getPitch() - dy * 0.35)));
+});
+const klaar = e => { if (sleep && e.pointerId === sleep.id) { sleep = null; kaartEl.classList.remove('slepen'); } };
+window.addEventListener('pointerup', klaar); window.addEventListener('pointercancel', klaar);
+
+// wandel in het bos: vlieg naar een plek in het bos en kijk vanaf de grond rond
+document.getElementById('wandel').addEventListener('click', () => {
+  const g = bosPlaats && bosPlaats.geometrie;
+  let plek = [4.8345, 52.3185];
+  if (bosVlakken.length) {                       // kies een bosje in het midden van het beeld, anders het eerste
+    const c = map.getCenter();
+    const v = bosVlakken.map(v => ({ v, d: Math.hypot((v.bbox[0]+v.bbox[2])/2 - c.lng, (v.bbox[1]+v.bbox[3])/2 - c.lat) }))
+                        .filter(o => (o.v.bbox[2]-o.v.bbox[0]) > 0.001).sort((a, b) => a.d - b.d)[0];
+    if (v) {
+      for (let i = 0; i < 400; i++) {            // zoek een punt echt in het bos
+        const x = v.v.bbox[0] + Math.random()*(v.v.bbox[2]-v.v.bbox[0]), y = v.v.bbox[1] + Math.random()*(v.v.bbox[3]-v.v.bbox[1]);
+        if (inRingen(x, y, v.v.ringen) && inBosGrens(x, y)) { plek = [x, y]; break; }
+      }
+    }
+  }
+  zetStand(true);
+  map.flyTo({ center:plek, zoom:19.2, pitch:78, bearing:map.getBearing() + 40, duration:4000 });
+  map.once('moveend', () => toonTip('🥾 Je staat in het bos! Sleep om rond te kijken en scroll om dichterbij of verder weg te gaan.', 8000));
+});
+
+// bij het openen: korte uitleg
+map.once('load', () => toonTip('🖐️ Kies "Rondkijken" om met slepen rond te kijken. Scroll of knijp om te zoomen.', 8000));
 
 /* ---------- microscoop: van blad tot cel ---------- */
 const svg = document.getElementById('mic-svg'), slider = document.getElementById('mic-slider');
