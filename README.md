@@ -31,3 +31,6 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - "Soorten uit de omgeving": meest gemelde soorten van waarneming.nl (Observation.org) via GBIF, per vak van 5 × 5 km.
 
 - Knop "🐂 Schinkelbos" vliegt direct naar het Schinkelbos (hoort bij het Amsterdamse Bos).
+
+- Soorten uit waarneming.nl: `soorten-data.js` (aangemaakt met `tools/importeer-waarneming.py` uit een opgeslagen waarneming.nl-pagina).
+- Hoogte: nauwkeurige AHN-hoogtekaart (Rijkswaterstaat) met grove kaart als reserve; paden per soort (fietspad/wandelpad/onverhard); bosgrond, waterlelies, grastufjes; diverse wandelaars en fietsers.

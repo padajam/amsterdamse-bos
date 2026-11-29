@@ -167,6 +167,7 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="bomen-data.js"></script>
+<script src="soorten-data.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script>
 /* ---------- niveaus: van landschap tot microscopisch ---------- */
@@ -478,6 +479,14 @@ async function haalSoorten() {
 }
 async function toonSoorten() {
   const el = document.getElementById('soorten-lijst');
+  const eigen = window.SOORTEN_WAARNEMING;            // soorten uit waarneming.nl, opgeslagen in soorten-data.js
+  if (eigen && eigen.soorten && eigen.soorten.length) {
+    const nl = d => d ? d.split('-').reverse().join('-') : '';
+    document.querySelector('#soorten summary').textContent = `🐾 Soorten in het Bos (${eigen.soorten.length})`;
+    el.innerHTML = '<ul>' + eigen.soorten.map(x => `<li><a href="https://waarneming.nl/species/${encodeURIComponent(x.id)}/" target="_blank" rel="noopener">${esc(x.naam)}</a> <i>${esc(x.latijn)}</i><br><small>${esc(nl(x.laatst))} · ${esc((x.plekken || []).join(', '))}</small></li>`).join('') + '</ul>' +
+      `<div class="dier-bron">Waargenomen in het Bos, bron: <a href="https://waarneming.nl/locations/5013/observations/" target="_blank" rel="noopener">waarneming.nl</a> (Observation.org), stand van ${esc(nl(eigen.gemaakt))}.</div>`;
+    return;
+  }
   try {
     const lijst = await haalSoorten();
     if (!lijst.length) { document.getElementById('soorten').style.display = 'none'; return; }
