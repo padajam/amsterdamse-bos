@@ -102,6 +102,7 @@
   <div><i style="background:#00695c"></i> Naaldboom</div>
   <div><i style="background:#9ccc65"></i> Nog onbekend</div>
   <div><i style="background:#ffc83d"></i> Bijzondere boom ⭐</div>
+  <button id="hoogte-knop" style="margin-top:6px;border:0;border-radius:12px;padding:6px 10px;background:var(--licht);font:inherit;font-size:13px;cursor:pointer">⛰️ Hoogte: 3×</button>
   <div id="woud-status" style="font-size:11px;opacity:.8"></div>
 </div>
 
@@ -222,8 +223,8 @@ map.on('load', async () => {
       'circle-color':['get','kleur'],
       'circle-radius':['interpolate',['linear'],['zoom'],13,2,16,5,18,12],
       'circle-stroke-color':'#fff', 'circle-stroke-width':1,
-      'circle-stroke-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,17,0.9,18,0],
-      'circle-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,17,0.9,18,0]
+      'circle-stroke-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,15.2,1,15.8,0],
+      'circle-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,15.2,1,15.8,0]
     }});
   // de 3D-bomen zelf worden getekend in wereld.js; deze onzichtbare stippen blijven om op bomen te kunnen tikken
 
@@ -285,28 +286,43 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 let dierMarkers = [];
 const zichtbaar = new Set(Object.keys(GROEPEN));
 
+async function vindGebied(naam, patroon, verplicht) {
+  // zoek een gebied bij iNaturalist, inclusief de echte grens
+  try {
+    const r = await fetch('https://api.inaturalist.org/v1/places/autocomplete?' + new URLSearchParams({ q:naam, per_page:10 }));
+    if (!r.ok) throw new Error('plaats zoeken: HTTP ' + r.status);
+    const lijst = (await r.json()).results || [];
+    const kies = lijst.find(p => new RegExp('^' + patroon + '$', 'i').test(p.name || '')) || lijst.find(p => new RegExp(patroon, 'i').test(p.name || ''));
+    if (!kies) throw new Error('Het gebied ' + naam + ' is niet gevonden bij iNaturalist');
+    const d = await fetch('https://api.inaturalist.org/v1/places/' + encodeURIComponent(kies.id));
+    if (!d.ok) throw new Error('plaats ophalen: HTTP ' + d.status);
+    const plaats = ((await d.json()).results || [])[0] || kies;
+    return { id: kies.id, geometrie: plaats.geometry_geojson || null };
+  } catch (e) { if (verplicht) throw e; console.warn(e); return null; }
+}
 async function zoekBos() {
-  // zoek het gebied "Amsterdamse Bos" op bij iNaturalist, inclusief de echte grens
-  const r = await fetch('https://api.inaturalist.org/v1/places/autocomplete?' + new URLSearchParams({ q:'Amsterdamse Bos', per_page:10 }));
-  if (!r.ok) throw new Error('plaats zoeken: HTTP ' + r.status);
-  const lijst = (await r.json()).results || [];
-  const kies = lijst.find(p => /^amsterdamse\s*bos$/i.test(p.name || '')) || lijst.find(p => /amsterdamse\s*bos/i.test(p.name || ''));
-  if (!kies) throw new Error('Het gebied Amsterdamse Bos is niet gevonden bij iNaturalist');
-  const d = await fetch('https://api.inaturalist.org/v1/places/' + encodeURIComponent(kies.id));
-  if (!d.ok) throw new Error('plaats ophalen: HTTP ' + d.status);
-  const plaats = ((await d.json()).results || [])[0] || kies;
-  return { id: kies.id, geometrie: plaats.geometry_geojson || null };
+  // het Amsterdamse Bos, plus het Schinkelbos (dat hoort er ook bij)
+  const [bos, schinkel] = await Promise.all([ vindGebied('Amsterdamse Bos', 'amsterdamse\\s*bos', true), vindGebied('Schinkelbos', 'schinkelbos', false) ]);
+  const gebieden = [bos, schinkel].filter(Boolean);
+  return { id: gebieden.map(g => g.id).join(','), geometrieen: gebieden.map(g => g.geometrie).filter(Boolean), heeftSchinkel: !!schinkel };
 }
 
-function tekenGrens(geometrie) {
-  if (!geometrie || map.getSource('bosgrens')) return;
-  map.addSource('bosgrens', { type:'geojson', data:{ type:'Feature', geometry:geometrie, properties:{} } });
-  map.addLayer({ id:'bosgrens-vlak', type:'fill', source:'bosgrens', paint:{ 'fill-color':'#43a047', 'fill-opacity':0.08 } }, map.getLayer('gloed') ? 'gloed' : undefined);
-  map.addLayer({ id:'bosgrens-lijn', type:'line', source:'bosgrens', paint:{ 'line-color':'#2e7d32', 'line-width':3, 'line-dasharray':[2,1.5] } }, map.getLayer('gloed') ? 'gloed' : undefined);
+let bosExtra = [];         // extra stukken van het bos uit OpenStreetMap (bv. het Schinkelbos): lijst van ringen-sets
+function tekenGrens() {
+  const features = [];
+  for (const g of (bosPlaats && bosPlaats.geometrieen) || []) features.push({ type:'Feature', geometry:g, properties:{} });
+  for (const ringen of bosExtra) features.push({ type:'Feature', geometry:{ type:'Polygon', coordinates:ringen }, properties:{} });
+  if (!features.length) return;
+  const data = { type:'FeatureCollection', features };
+  if (map.getSource('bosgrens')) { map.getSource('bosgrens').setData(data); return; }
+  const voor = map.getLayer('gloed') ? 'gloed' : undefined;
+  map.addSource('bosgrens', { type:'geojson', data });
+  map.addLayer({ id:'bosgrens-vlak', type:'fill', source:'bosgrens', paint:{ 'fill-color':'#43a047', 'fill-opacity':0.08 } }, voor);
+  map.addLayer({ id:'bosgrens-lijn', type:'line', source:'bosgrens', paint:{ 'line-color':'#2e7d32', 'line-width':3, 'line-dasharray':[2,1.5] } }, voor);
 }
 
 async function haalWaarnemingen() {
-  if (!bosPlaats) { bosPlaats = await zoekBos(); tekenGrens(bosPlaats.geometrie); }
+  if (!bosPlaats) { bosPlaats = await zoekBos(); tekenGrens(); }
   const vanaf = new Date(Date.now() - DAGEN*864e5).toISOString().slice(0,10);
   const url = 'https://api.inaturalist.org/v1/observations?' + new URLSearchParams({
     place_id:bosPlaats.id,                       // alleen waarnemingen binnen de grens van het bos
@@ -316,6 +332,25 @@ async function haalWaarnemingen() {
   const r = await fetch(url);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return (await r.json()).results || [];
+}
+
+let alleWaarnemingen = [];
+async function haalExtraWaarnemingen() {
+  // Schinkelbos (of ander stuk) kent iNaturalist niet als gebied: zoek in het omliggende vak en houd wat binnen de OpenStreetMap-grens valt
+  if (!bosExtra.length || (bosPlaats && bosPlaats.heeftSchinkel)) return;
+  const vanaf = new Date(Date.now() - DAGEN*864e5).toISOString().slice(0,10);
+  let nieuw = [];
+  for (const ringen of bosExtra) {
+    const pts = ringen[0]; if (!pts) continue;
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const r = await fetch('https://api.inaturalist.org/v1/observations?' + new URLSearchParams({
+      nelat:Math.max(...ys), nelng:Math.max(...xs), swlat:Math.min(...ys), swlng:Math.min(...xs),
+      d1:vanaf, locale:'nl', per_page:200, order_by:'observed_on', order:'desc', acc_below_or_unknown:100, geoprivacy:'open', verifiable:'true' }));
+    if (!r.ok) continue;
+    nieuw = nieuw.concat(((await r.json()).results || []).filter(o => o.geojson && inRingen(o.geojson.coordinates[0], o.geojson.coordinates[1], ringen)));
+  }
+  const bekend = new Set(alleWaarnemingen.map(o => o.id));
+  toonWaarnemingen(alleWaarnemingen.concat(nieuw.filter(o => !bekend.has(o.id))));
 }
 
 function dierPopup(o) {
@@ -333,6 +368,7 @@ function dierPopup(o) {
 }
 
 function toonWaarnemingen(lijst) {
+  alleWaarnemingen = lijst;
   dierMarkers.forEach(m => m.marker.remove()); dierMarkers = [];
   const tellers = {};
   for (const o of lijst) {
@@ -408,11 +444,14 @@ function inRingen(x, y, ringen) {                   // even-odd: gaten in het bo
   }
   return binnen;
 }
-function inBosGrens(x, y) {                         // binnen het gebied Amsterdamse Bos (als die grens bekend is)
-  const g = bosPlaats && bosPlaats.geometrie;
-  if (!g) return true;
-  const polys = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : null;
-  return polys ? polys.some(p => inRingen(x, y, p)) : true;
+function inBosGrens(x, y) {                         // binnen het Amsterdamse Bos of het Schinkelbos (als de grens bekend is)
+  const gs = bosPlaats && bosPlaats.geometrieen;
+  if (!gs || !gs.length) return true;
+  for (const g of gs) {
+    const polys = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : null;
+    if (!polys || polys.some(p => inRingen(x, y, p))) return true;
+  }
+  return bosExtra.some(ringen => inRingen(x, y, ringen));
 }
 
 /* de rest van de wereld (bos, paden, water, bankjes, eendjes) staat in wereld.js */
@@ -452,7 +491,6 @@ window.addEventListener('pointerup', klaar); window.addEventListener('pointercan
 
 // wandel in het bos: vlieg naar een plek in het bos en kijk vanaf de grond rond
 document.getElementById('wandel').addEventListener('click', () => {
-  const g = bosPlaats && bosPlaats.geometrie;
   let plek = [4.8345, 52.3185];
   if (bosVlakken.length) {                       // kies een bosje in het midden van het beeld, anders het eerste
     const c = map.getCenter();

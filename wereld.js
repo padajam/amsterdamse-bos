@@ -12,6 +12,9 @@
   const naarMeters = (lon, lat) => [(lon - ORIGIN.lon) * M_LON, (lat - ORIGIN.lat) * M_LAT];
   const rnd = (h, k) => (Math.imul(h ^ Math.imul(k + 1, 0x9e3779b1), 0x85ebca6b) >>> 0) % 10000 / 10000;
 
+  const DEM_TEGELS = window.DEM_TEGELS || ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
+  const OVERDRIJVING = [3, 6, 1, 0];       // 0 = hoogteverschil uit
+  let overdrijving = 0;
   let ruw = null;            // alles wat uit OpenStreetMap kwam, nog niet bijgesneden
   let wereld = { paden: [], rijen: [], banken: [], eenden: [], water: [] };
   let sc = null;             // three.js: { THREE, scene, meshes... }
@@ -52,7 +55,7 @@
   }
 
   function verwerk(elementen) {
-    const w = { bos: [], water: [], waterlijnen: [], paden: [], rijen: [], banken: [] };
+    const w = { bos: [], water: [], waterlijnen: [], paden: [], rijen: [], banken: [], schinkel: [] };
     for (const el of elementen) {
       const t = el.tags || {};
       if (el.type === 'node') {
@@ -60,6 +63,10 @@
         continue;
       }
       const geo = el.geometry ? el.geometry.map(p => [p.lon, p.lat]) : null;
+      if (t.name === 'Schinkelbos') {                  // hoort bij het Amsterdamse Bos
+        if (el.type === 'way' && geo && geo.length > 3) w.schinkel.push([geo]);
+        else if (el.type === 'relation') { const r = ringenVanRelatie(el); if (r.length) w.schinkel.push(r); }
+      }
       const isBos = t.natural === 'wood' || t.landuse === 'forest';
       const isWater = t.natural === 'water' || t.waterway === 'riverbank';
       if (isBos) {
@@ -78,6 +85,32 @@
     }
     return w;
   }
+
+  /* ---------- hoogteverschillen ---------- */
+  function hoogte(lon, lat) {         // hoogte in meter (met overdrijving) op deze plek, 0 als er nog geen hoogtedata is
+    if (!map.getTerrain()) return 0;
+    const h = map.queryTerrainElevation([lon, lat]);
+    return h == null || !isFinite(h) ? 0 : h;
+  }
+  function zetHoogte(stand) {
+    overdrijving = OVERDRIJVING[stand];
+    if (overdrijving > 0) map.setTerrain({ source: 'dem', exaggeration: overdrijving }); else map.setTerrain(null);
+    const knop = document.getElementById('hoogte-knop');
+    if (knop) knop.textContent = overdrijving > 0 ? '⛰️ Hoogte: ' + overdrijving + '×' : '⛰️ Hoogte: uit';
+    map.once('idle', verversHoogtes);
+  }
+  function startHoogte() {
+    const bron = { type: 'raster-dem', tiles: DEM_TEGELS, tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: 'Hoogte: Terrain Tiles (Mapzen, AWS)' };
+    map.addSource('dem', bron); map.addSource('dem-schaduw', bron);
+    map.addLayer({ id: 'heuvelschaduw', type: 'hillshade', source: 'dem-schaduw', minzoom: 11,
+      paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#3b4a2a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5d7a3a' } }, map.getLayer('gloed') ? 'gloed' : undefined);
+    let stand = 0;
+    const knop = document.getElementById('hoogte-knop');
+    if (knop) knop.addEventListener('click', () => { stand = (stand + 1) % OVERDRIJVING.length; zetHoogte(stand); });
+    zetHoogte(0);
+    let t; map.on('sourcedata', e => { if (e.sourceId === 'dem' && e.isSourceLoaded) { clearTimeout(t); t = setTimeout(verversHoogtes, 250); } });
+  }
+  function verversHoogtes() { vulBankenEnEenden(); updateWoud(); }
 
   /* ---------- bijsnijden op het Amsterdamse Bos en kaartlagen ---------- */
   function knip(lijn) {              // alleen de stukken van een lijn die binnen het bos liggen
@@ -139,7 +172,7 @@
         }
         hoek = best < 40 * 40 ? Math.atan2(by, bx) : rnd(hash('b' + x), 1) * Math.PI * 2;
       }
-      banken.push({ x, y, hoek });
+      banken.push({ x, y, hoek, lon: b.lon, lat: b.lat });
     }
 
     // eendjes: op open water
@@ -154,7 +187,7 @@
         if (![[0, 0], [mm, 0], [-mm, 0], [0, m], [0, -m]].every(([dx, dy]) => inRingen(lon + dx, lat + dy, v.ringen))) continue;
         if (!inBosGrens(lon, lat)) continue;
         const [x, y] = naarMeters(lon, lat);
-        eenden.push({ x, y, straal: 2 + rnd(i * 97 + k, 7) * 3, fase: rnd(i * 97 + k, 9) * 6.28, tempo: 0.15 + rnd(i * 97 + k, 11) * 0.2, kleur: rnd(i * 97 + k, 13) });
+        eenden.push({ x, y, lon, lat, straal: 2 + rnd(i * 97 + k, 7) * 3, fase: rnd(i * 97 + k, 9) * 6.28, tempo: 0.15 + rnd(i * 97 + k, 11) * 0.2, kleur: rnd(i * 97 + k, 13) });
         gelukt++;
       }
     });
@@ -166,7 +199,7 @@
       for (let i = 1; i < l.length; i++) {
         const a = naarMeters(...l[i - 1]), b = naarMeters(...l[i]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (rest >= len) { rest -= len; continue; }
-        for (let d = rest; d < len; d += 8) { const t = d / len; rijen.push({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t }); rest = d + 8 - len; }
+        for (let d = rest; d < len; d += 8) { const t = d / len; rijen.push({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, lon: l[i - 1][0] + (l[i][0] - l[i - 1][0]) * t, lat: l[i - 1][1] + (l[i][1] - l[i - 1][1]) * t }); rest = d + 8 - len; }
       }
     }
 
@@ -240,10 +273,11 @@
   function vulBankenEnEenden() {
     if (!sc) return;
     const { banken, dummy } = sc, lijst = wereld.banken.slice(0, MAX_BANKEN);
-    lijst.forEach((b, i) => { dummy.position.set(b.x, b.y, 0); dummy.rotation.set(0, 0, b.hoek - Math.PI / 2); dummy.scale.set(1.7, 1.7, 1.7); dummy.updateMatrix(); banken.setMatrixAt(i, dummy.matrix); });
+    lijst.forEach((b, i) => { dummy.position.set(b.x, b.y, hoogte(b.lon, b.lat)); dummy.rotation.set(0, 0, b.hoek - Math.PI / 2); dummy.scale.set(1.7, 1.7, 1.7); dummy.updateMatrix(); banken.setMatrixAt(i, dummy.matrix); });
     banken.count = lijst.length; banken.instanceMatrix.needsUpdate = true;
     const e = sc.eenden;
     e.count = Math.min(wereld.eenden.length, MAX_EENDEN);
+    wereld.eenden.forEach(d => { d.z = hoogte(d.lon, d.lat); });
     wereld.eenden.slice(0, MAX_EENDEN).forEach((d, i) => { sc.kleur.setRGB(...(d.kleur < 0.3 ? [0.75, 0.6, 0.45] : [1, 1, 1])); e.setColorAt(i, sc.kleur); });
     if (e.instanceColor) e.instanceColor.needsUpdate = true;
   }
@@ -253,7 +287,7 @@
     for (let i = 0; i < eenden.count; i++) {
       const d = wereld.eenden[i], a = d.fase + t * d.tempo;
       const x = d.x + Math.cos(a) * d.straal, y = d.y + Math.sin(a) * d.straal;
-      dummy.position.set(x, y, 0.04 * Math.sin(t * 2 + d.fase)); dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.set(3, 3, 3);
+      dummy.position.set(x, y, (d.z || 0) + 0.04 * Math.sin(t * 2 + d.fase)); dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.set(3, 3, 3);
       dummy.updateMatrix(); eenden.setMatrixAt(i, dummy.matrix);
     }
     eenden.instanceMatrix.needsUpdate = true;
@@ -276,7 +310,7 @@
         if (!vlakken.some(v => lon >= v.bbox[0] && lon <= v.bbox[2] && lat >= v.bbox[1] && lat <= v.bbox[3] && inRingen(lon, lat, v.ringen))) continue;
         if (!inBosGrens(lon, lat)) continue;
         const [x, y] = naarMeters(lon, lat);
-        lijst.push({ x, y, h: 11 + rnd(h, 3) * 10, r: Math.min(stap * 0.5, 2.4 + rnd(h, 4) * 2), naald: rnd(h, 5) < 0.2, zaad: h });
+        lijst.push({ x, y, lon, lat, h: 11 + rnd(h, 3) * 10, r: Math.min(stap * 0.5, 2.4 + rnd(h, 4) * 2), naald: rnd(h, 5) < 0.2, zaad: h });
         aantal++;
       }
     }
@@ -287,17 +321,17 @@
     if (map.getZoom() >= 15.5) {
       if (typeof bomen !== 'undefined' && bomen) for (const f of bomen.punten.features) {
         const p = f.properties, [x, y] = naarMeters(p.lon, p.lat);
-        lijst.push({ x, y, h: p.hoogte, r: Math.max(2.6, Math.min(6, p.hoogte * 0.2)), naald: p.naald, bijzonder: p.bijzonder, zaad: hash(p.id) });
+        lijst.push({ x, y, lon: p.lon, lat: p.lat, h: p.hoogte, r: Math.max(2.6, Math.min(6, p.hoogte * 0.2)), naald: p.naald, bijzonder: p.bijzonder, zaad: hash(p.id) });
       }
-      for (const r of wereld.rijen) { const h = hash('rij' + Math.round(r.x) + '_' + Math.round(r.y)); lijst.push({ x: r.x, y: r.y, h: 12 + rnd(h, 1) * 6, r: 2.8 + rnd(h, 2), naald: false, zaad: h }); }
+      for (const r of wereld.rijen) { const h = hash('rij' + Math.round(r.x) + '_' + Math.round(r.y)); lijst.push({ x: r.x, y: r.y, lon: r.lon, lat: r.lat, h: 12 + rnd(h, 1) * 6, r: 2.8 + rnd(h, 2), naald: false, zaad: h }); }
       bosbomenInBeeld(lijst);
     }
     const { kroon, stam, schaduw, dummy, kleur } = sc, n = Math.min(lijst.length, MAX_BOMEN);
     for (let i = 0; i < n; i++) {
-      const t = lijst[i], stamH = t.h * 0.42, rot = rnd(t.zaad, 8) * 6.28, r = t.r, hoog = t.naald ? 1.7 : 0.95, smal = t.naald ? 0.72 : 1;
-      dummy.position.set(t.x, t.y, 0); dummy.rotation.set(0, 0, rot); dummy.scale.set(0.35 + r * 0.1, 0.35 + r * 0.1, stamH + r * 0.4); dummy.updateMatrix(); stam.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(t.x, t.y, stamH + r * 0.55 * hoog); dummy.scale.set(r * smal, r * smal, r * hoog); dummy.updateMatrix(); kroon.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(t.x + r * 0.5, t.y + r * 0.4, 0.06); dummy.rotation.set(0, 0, 0); dummy.scale.set(r * 1.2, r * 1.2, 1); dummy.updateMatrix(); schaduw.setMatrixAt(i, dummy.matrix);
+      const t = lijst[i], z0 = hoogte(t.lon, t.lat), stamH = t.h * 0.42, rot = rnd(t.zaad, 8) * 6.28, r = t.r, hoog = t.naald ? 1.7 : 0.95, smal = t.naald ? 0.72 : 1;
+      dummy.position.set(t.x, t.y, z0); dummy.rotation.set(0, 0, rot); dummy.scale.set(0.35 + r * 0.1, 0.35 + r * 0.1, stamH + r * 0.4); dummy.updateMatrix(); stam.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(t.x, t.y, z0 + stamH + r * 0.55 * hoog); dummy.scale.set(r * smal, r * smal, r * hoog); dummy.updateMatrix(); kroon.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(t.x + r * 0.5, t.y + r * 0.4, z0 + 0.06); dummy.rotation.set(0, 0, 0); dummy.scale.set(r * 1.2, r * 1.2, 1); dummy.updateMatrix(); schaduw.setMatrixAt(i, dummy.matrix);
       const tint = t.bijzonder ? [1.35, 1.2, 0.45] : t.naald ? [0.45, 0.85, 0.75] : TINTEN[Math.floor(rnd(t.zaad, 9) * TINTEN.length)];
       kleur.setRGB(tint[0], tint[1], tint[2]); kroon.setColorAt(i, kleur);
     }
@@ -342,11 +376,12 @@
       `way["natural"="water"](${vak});rel["natural"="water"](${vak});way["waterway"="riverbank"](${vak});` +
       `way["waterway"~"^(stream|ditch|canal|river|drain)$"](${vak});` +
       `way["highway"~"^(footway|path|cycleway|pedestrian|track|bridleway|service|living_street)$"](${vak});` +
-      `way["natural"="tree_row"](${vak});node["amenity"="bench"](${vak});node["leisure"="picnic_table"](${vak});` +
+      `way["name"="Schinkelbos"](${vak});rel["name"="Schinkelbos"](${vak});way["natural"="tree_row"](${vak});node["amenity"="bench"](${vak});node["leisure"="picnic_table"](${vak});` +
       `);out geom;`;
     const els = (await overpass(q)).elements || [];
     ruw = verwerk(els);
     bosVlakken = ruw.bos;
+    bosExtra = ruw.schinkel; tekenGrens(); haalExtraWaarnemingen().catch(e => console.warn(e));
     map.addLayer(maakLaag(THREE));
     bouwWereld();
     woudStatus(bosVlakken.length ? '' : 'Geen bosgebieden gevonden.');
@@ -356,5 +391,6 @@
   window.updateWoud = updateWoud;
   window.grensKlaar = () => { if (ruw) bouwWereld(); };
   map.on('moveend', (() => { let t; return () => { clearTimeout(t); t = setTimeout(updateWoud, 150); }; })());
+  map.on('load', () => { try { startHoogte(); } catch (e) { console.warn(e); } });
   map.on('load', () => laadWereld().catch(e => { woudStatus('De bos-gegevens konden nu niet geladen worden.'); console.warn(e); }));
 })();
