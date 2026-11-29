@@ -724,7 +724,7 @@ window.addEventListener('pointerup', klaar); window.addEventListener('pointercan
 // naar het Schinkelbos (hoort bij het Amsterdamse Bos)
 document.getElementById('leven-knop').addEventListener('click', () => openMicroscoop('vliegenzwam'));
 document.getElementById('bloesem-knop').addEventListener('click', () => {
-  map.flyTo({ center:[4.834497, 52.304094], zoom:17.5, pitch:62, bearing:20, duration:3500 });
+  map.flyTo({ center:[4.835394, 52.303860], zoom:17.5, pitch:62, bearing:20, duration:3500 });
   if (window.Tijd && Tijd.kiesDatum && Tijd.seizoen(new Date()).bloesem < 0.5) {          // buiten de bloei: toon de bloei van 1 april
     Tijd.kiesDatum(3, 1);
     toonTip('🌸 Nu is het geen bloeitijd, daarom zie je de bloei van 1 april. Andere datum? Kies 🗓️ Seizoen.', 8000);
@@ -734,7 +734,7 @@ document.getElementById('bloesem-knop').addEventListener('click', () => {
   const bloesemHtml = () => '<b>🌸 Bloesempark</b><br>' + BosTeksten.esc(BosTeksten.get('plek.bloesempark.tekst')) + ' <a href="https://www.amsterdamsebos.nl/cherry-blossom-park/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.';
   const popup = new maplibregl.Popup({ offset: 14 }).setHTML(bloesemHtml());
   BosTeksten.bijWijziging(() => popup.setHTML(bloesemHtml()));
-  new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] }).setLngLat([4.834497, 52.304094]).setPopup(popup).addTo(map);
+  new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] }).setLngLat([4.835394, 52.303860]).setPopup(popup).addTo(map);
   const toon = () => { const z = map.getZoom(); el.style.display = z >= 13.5 && z < 19.3 ? '' : 'none'; }; map.on('zoom', toon); toon(); }
 document.getElementById('boswinkel-knop').addEventListener('click', () => {
   map.flyTo({ center:[4.85497, 52.32743], zoom:18.2, pitch:62, bearing:200, duration:3500 });
