@@ -12,7 +12,7 @@
   const ORIGIN = { lon: 4.835, lat: 52.319 };
   const M_LAT = 111320, M_LON = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
   const BOSWINKEL = { lon: 4.854973, lat: 52.327431, draai: 0.35 };   // plek: visitamstelveen.nl; afmetingen en richting zijn geschat
-  const BLOESEMPARK = { lon: 4.834497, lat: 52.304094 };      // plek: komoot.com; indeling (raster van ±400 bomen) is een schatting
+  const BLOESEMPARK = { lon: 4.835394, lat: 52.303860 };      // plek: komoot.com; indeling (raster van ±400 bomen) is een schatting
   const PARK = { R: 70, rBinnen: 13, stap: 7.5 };       // cirkel met stenen muur, straal in meters (schatting)
   let kersCache = null;
   function kersBomen() {                    // alleen binnen de cirkel, in ringen om het midden
