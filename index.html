@@ -33,6 +33,39 @@
     .maplibregl-popup-content p { margin:4px 0; font-size:13px; }
     .maplibregl-popup-content button { margin-top:6px; border:0; border-radius:10px; background:var(--geel);
       padding:6px 10px; font:inherit; font-size:13px; cursor:pointer; }
+
+    /* microscoop: lijst met organismen */
+    #mic-venster { max-height:94vh; overflow-y:auto; }
+    #mic-cats, #mic-lijst { display:flex; gap:6px; overflow-x:auto; padding:4px 2px; justify-content:flex-start; }
+    #mic-cats button, #mic-lijst button { flex:none; border:0; border-radius:12px; background:var(--licht); font:inherit; font-size:13px; padding:5px 9px; cursor:pointer; }
+    #mic-lijst button { display:flex; flex-direction:column; align-items:center; font-size:22px; min-width:64px; }
+    #mic-lijst small { font-size:10px; line-height:1.1; max-width:64px; }
+    #mic-cats button.actief, #mic-lijst button.actief { background:#ffd54f; font-weight:700; }
+    #mic-bron { font-size:11px; opacity:.75; margin-top:4px; }
+    /* seizoen en tijd */
+    #nacht { position:absolute; inset:0; pointer-events:none; transition:background .4s; }
+    #tijd { position:absolute; right:12px; top:64px; width:min(340px,calc(100vw - 24px)); max-height:calc(100vh - 140px); overflow-y:auto; padding:12px; display:none; z-index:6; }
+    #tijd.open { display:block; }
+    .tijd-kop { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .tijd-kop button, .cal-kop button { border:0; background:var(--licht); border-radius:8px; padding:4px 9px; font:inherit; cursor:pointer; }
+    #sez-knoppen, #klok-knoppen { display:flex; flex-wrap:wrap; gap:5px; margin:6px 0; }
+    #sez-knoppen button, #klok-knoppen button { border:0; background:var(--licht); border-radius:10px; padding:5px 9px; font:inherit; font-size:12px; cursor:pointer; }
+    #maand-strook { display:grid; grid-template-columns:repeat(12,1fr); gap:2px; margin:4px 0; }
+    #maand-strook button { border:0; border-radius:8px; padding:3px 0; font-size:14px; cursor:pointer; display:flex; flex-direction:column; align-items:center; background:#eef; }
+    #maand-strook small { font-size:8px; }
+    #maand-strook .lente { background:#fde3ee; } #maand-strook .zomer { background:#fff3b0; } #maand-strook .herfst { background:#ffd9a8; } #maand-strook .winter { background:#dcecff; }
+    #maand-strook .gekozen { outline:2px solid #2e7d32; }
+    .cal-kop { display:flex; justify-content:space-between; align-items:center; margin:6px 0; text-transform:capitalize; }
+    #cal-raster { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; }
+    #cal-raster .wd { font-style:normal; font-size:10px; text-align:center; opacity:.6; }
+    #cal-raster .dag { border:0; border-radius:8px; padding:6px 0; font:inherit; font-size:12px; cursor:pointer; background:#eee; }
+    #cal-raster .dag.lente { background:#fde3ee; } #cal-raster .dag.zomer { background:#fff3b0; } #cal-raster .dag.herfst { background:#ffd9a8; } #cal-raster .dag.winter { background:#dcecff; }
+    #cal-raster .dag.vandaag { box-shadow:inset 0 0 0 2px #888; } #cal-raster .dag.gekozen { background:#2e7d32; color:#fff; font-weight:700; }
+    #maand-info { font-size:12px; margin:8px 0; }
+    .klok-rij { display:flex; align-items:center; gap:8px; } .klok-rij input { flex:1; } #klok-tijd { font-weight:700; font-size:18px; min-width:52px; }
+    #zon-rij { display:flex; gap:10px; align-items:center; font-size:12px; margin-top:6px; }
+    #boswinkel-label { background:#fff; border-radius:14px; padding:3px 9px; font-size:12px; font-weight:700; box-shadow:0 1px 4px #0004; cursor:pointer; white-space:nowrap; }
+    @media (max-width:600px) { #tijd { right:6px; left:6px; width:auto; top:auto; bottom:68px; max-height:60vh; } }
     /* microscoop */
     #microscoop { position:absolute; inset:0; background:rgba(10,30,15,.55); display:none; align-items:center; justify-content:center; }
     #microscoop.aan { display:flex; }
@@ -130,6 +163,8 @@
   <button data-niveau="micro">🔬 Microscoop</button>
   <button id="wandel">🥾 Wandel in het Bos</button>
   <button id="schinkel">🐂 Schinkelbos</button>
+  <button id="boswinkel-knop">🏠 De Boswinkel</button>
+  <button id="leven-knop">🔬 Klein leven</button>
 </div>
 
 <div id="legenda" class="kaart">
@@ -155,12 +190,14 @@
 <div id="microscoop">
   <div id="mic-venster" class="kaart">
     <div><b id="mic-titel">Onder de microscoop</b></div>
+    <div id="mic-cats"></div><div id="mic-lijst"></div>
     <div id="mic-lens">
       <svg id="mic-svg" viewBox="-150 -150 300 300"></svg>
     </div>
     <div id="mic-x">1×</div>
     <input id="mic-slider" type="range" min="0" max="100" value="0" aria-label="Vergroting">
     <div id="mic-tekst"></div>
+    <div id="mic-bron"></div>
     <button id="mic-sluit">Terug naar het Bos</button>
   </div>
 </div>
@@ -593,6 +630,17 @@ const klaar = e => { if (sleep && e.pointerId === sleep.id) { sleep = null; kaar
 window.addEventListener('pointerup', klaar); window.addEventListener('pointercancel', klaar);
 
 // naar het Schinkelbos (hoort bij het Amsterdamse Bos)
+document.getElementById('leven-knop').addEventListener('click', () => openMicroscoop('vliegenzwam'));
+document.getElementById('boswinkel-knop').addEventListener('click', () => {
+  map.flyTo({ center:[4.85497, 52.32743], zoom:18.2, pitch:62, bearing:200, duration:3500 });
+});
+{ // wegwijzer bij het bezoekerscentrum
+  const el = document.createElement('div'); el.id = 'boswinkel-label'; el.textContent = '🏠 De Boswinkel';
+  const popup = new maplibregl.Popup({ offset: 14 }).setHTML('<b>🏠 De Boswinkel</b><br>Het bezoekerscentrum bij de hoofdingang (Bosbaanweg 5). Een houten gebouw dat lijkt op een molshoop. Hier vind je kaarten, wandelroutes en tentoonstellingen. Kijk voor de openingstijden op <a href="https://www.amsterdamsebos.nl/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.');
+  new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] }).setLngLat([4.854973, 52.327431]).setPopup(popup).addTo(map);
+  const toon = () => { const z = map.getZoom(); el.style.display = z >= 13.5 && z < 19.3 ? '' : 'none'; };
+  map.on('zoom', toon); toon();
+}
 document.getElementById('schinkel').addEventListener('click', () => {
   map.flyTo({ center:[4.8082, 52.2996], zoom:16.8, pitch:60, bearing:-20, duration:3500 });
 });
@@ -618,59 +666,9 @@ document.getElementById('wandel').addEventListener('click', () => {
 // bij het openen: korte uitleg
 map.once('load', () => toonTip('🖐️ Kies "Rondkijken" om met slepen rond te kijken. Scroll of knijp om te zoomen.', 8000));
 
-/* ---------- microscoop: van blad tot cel ---------- */
-const svg = document.getElementById('mic-svg'), slider = document.getElementById('mic-slider');
-function bouwMicroscoop(naald) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const el = (naam, a, ouder = svg) => { const e = document.createElementNS(NS, naam); for (const k in a) e.setAttribute(k, a[k]); ouder.appendChild(e); return e; };
-  svg.innerHTML = '';
-  // laag 1: het blad of de naald (1x)
-  const l1 = el('g', { class:'laag', id:'l1' });
-  if (naald) {
-    for (let i = -6; i <= 6; i++) el('line', { x1:0, y1:0, x2:i*16, y2:-125, stroke:'#00695c', 'stroke-width':6, 'stroke-linecap':'round' }, l1);
-  } else {
-    el('path', { d:'M0 120 C-110 40 -90 -80 0 -125 C90 -80 110 40 0 120Z', fill:'#43a047' }, l1);
-    el('line', { x1:0, y1:120, x2:0, y2:-110, stroke:'#2e7d32', 'stroke-width':5 }, l1);
-    for (let y = -80; y < 90; y += 30) { el('line', { x1:0, y1:y+25, x2:-60, y2:y, stroke:'#2e7d32', 'stroke-width':3 }, l1); el('line', { x1:0, y1:y+25, x2:60, y2:y, stroke:'#2e7d32', 'stroke-width':3 }, l1); }
-  }
-  // laag 2: de cellen (100x)
-  const l2 = el('g', { class:'laag', id:'l2' });
-  for (let r = -4; r <= 4; r++) for (let k = -4; k <= 4; k++) {
-    const x = k*36 + (r%2 ? 18 : 0), y = r*32;
-    el('rect', { x:x-15, y:y-14, width:30, height:28, rx:9, fill:'#a5d6a7', stroke:'#2e7d32', 'stroke-width':2 }, l2);
-  }
-  // laag 3: bladgroenkorrels en huidmondje (400x)
-  const l3 = el('g', { class:'laag', id:'l3' });
-  el('ellipse', { cx:0, cy:0, rx:120, ry:110, fill:'#c8e6c9', stroke:'#2e7d32', 'stroke-width':6 }, l3);
-  for (let i = 0; i < 26; i++) { const h = hash('korrel' + i);
-    el('ellipse', { cx:-90 + (h%180), cy:-80 + ((h>>8)%160), rx:14, ry:8, transform:`rotate(${h%180} 0 0)`, fill:'#2e7d32' }, l3); }
-  el('ellipse', { cx:0, cy:0, rx:40, ry:24, fill:'#fff59d', stroke:'#f9a825', 'stroke-width':4 }, l3);
-  el('ellipse', { cx:0, cy:0, rx:16, ry:4, fill:'#33691e' }, l3);
-}
-const MIC_STAPPEN = [
-  [0,   'l1', '1×',    'Zo zie je het blad met je eigen ogen.'],
-  [40,  'l2', '100×',  'Onder de microscoop: het blad blijkt vol kleine kamertjes te zitten, de cellen.'],
-  [75,  'l3', '400×',  'In elke cel zitten groene korreltjes: bladgroenkorrels. Ze maken van zonlicht suiker. Het gele mondje is een huidmondje: zo ademt de boom.']
-];
-function updateMic() {
-  const v = +slider.value;
-  let stap = MIC_STAPPEN[0];
-  for (const s of MIC_STAPPEN) if (v >= s[0]) stap = s;
-  for (const s of MIC_STAPPEN) document.getElementById(s[1]).style.opacity = s[1] === stap[1] ? 1 : 0;
-  const x = Math.round(Math.pow(400, v/100));
-  document.getElementById('mic-x').textContent = x + '×';
-  document.getElementById('mic-tekst').textContent = stap[3];
-  svg.style.transform = `scale(${1 + (v - stap[0]) / 160})`;
-}
-function openMicroscoop(naald) {
-  bouwMicroscoop(!!naald);
-  slider.value = 0; updateMic();
-  document.getElementById('mic-titel').textContent = naald ? '🔬 Een naald van een naaldboom' : '🔬 Een blad van een loofboom';
-  document.getElementById('microscoop').classList.add('aan');
-}
-slider.addEventListener('input', updateMic);
-document.getElementById('mic-sluit').addEventListener('click', () => document.getElementById('microscoop').classList.remove('aan'));
 </script>
+<script src="microscoop.js"></script>
 <script src="wereld.js"></script>
+<script src="tijd.js"></script>
 </body>
 </html>
