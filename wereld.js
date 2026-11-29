@@ -262,6 +262,16 @@
     map.addLayer({ id: 'pad', type: 'line', source: 'wereld-paden', minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ecd9b0', 'line-width': breed(0.8, 40) } }, voor);
   }
 
+  function schinkelRingen() {               // de stukken van het Schinkelbos (lijst van ringen-sets)
+    if (bosExtra.length) return bosExtra;
+    if (bosPlaats && bosPlaats.heeftSchinkel) {
+      const g = (bosPlaats.geometrieen || [])[bosPlaats.geometrieen.length - 1];
+      if (g && g.type === 'Polygon') return [g.coordinates];
+      if (g && g.type === 'MultiPolygon') return g.coordinates;
+    }
+    return [];
+  }
+
   function bouwWereld() {
     if (!ruw) return;
     const w = ruw;
@@ -366,12 +376,32 @@
       return { route: r, pos: rnd(i, 29) * r.len, snelheid, fiets, kleur: Math.floor(rnd(i, 31) * SHIRTS.length) };
     });
 
-    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen };
+    // Schotse hooglanders in het Schinkelbos: een kudde op open grond
+    const koeien = [], sk = schinkelRingen();
+    if (sk.length) {
+      let [w0, s0, e0, n0] = [1e9, 1e9, -1e9, -1e9];
+      for (const r of sk) for (const p of r[0]) { w0 = Math.min(w0, p[0]); e0 = Math.max(e0, p[0]); s0 = Math.min(s0, p[1]); n0 = Math.max(n0, p[1]); }
+      const vrij = (lon, lat, strikt) => sk.some(r => inRingen(lon, lat, r)) && !(masker.water && masker.water.get(lon, lat)) && !(strikt && masker.hout && masker.hout.get(lon, lat));
+      for (const strikt of [true, false]) {
+        let midden = null;
+        for (let k = 0; k < 400 && !midden; k++) { const lon = w0 + rnd(k, 51) * (e0 - w0), lat = s0 + rnd(k, 53) * (n0 - s0); if (vrij(lon, lat, strikt)) midden = [lon, lat]; }
+        if (!midden) continue;
+        for (let k = 0; k < 300 && koeien.length < 7; k++) {
+          const lon = midden[0] + (rnd(k, 55) - 0.5) * 60 / M_LON, lat = midden[1] + (rnd(k, 57) - 0.5) * 60 / M_LAT;
+          if (!vrij(lon, lat, strikt)) continue;
+          const [x, y] = naarMeters(lon, lat);
+          koeien.push({ x0: x, y0: y, lon, lat, fase: rnd(k, 59) * 6.28, tempo: 0.03 + rnd(k, 61) * 0.03, straal: 2 + rnd(k, 63) * 4, schaal: 1.2 + rnd(k, 65) * 0.4 });
+        }
+        if (koeien.length) break;
+      }
+    }
+
+    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien };
     vulBankenEnEenden();
     updateWoud();
     gebouwdMetGrens = grensBekend;
     klaarMelden();
-    woudStatus(w.bos.length ? '' : 'Geen bosgebieden gevonden.');
+    woudStatus(w.bos.length ? '' : 'Geen Bos gevonden.');
   }
 
   /* ---------- three.js ---------- */
@@ -406,7 +436,7 @@
     const g = new THREE.SphereGeometry(r, 7, 5); g.scale(sx || 1, sy || 1, sz || 1); g.translate(x, y, z); return { geo: g, kleur };
   }
 
-  const MAX_BOMEN = 5000, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 1400, MAX_MENSEN = 70;
+  const MAX_BOMEN = 5000, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 1400, MAX_MENSEN = 70, MAX_KOEIEN = 12;
   const SHIRTS = [[1, 0.35, 0.3], [0.3, 0.55, 1], [1, 0.85, 0.25], [0.35, 0.85, 0.5], [0.95, 0.5, 0.85], [1, 0.6, 0.2], [0.6, 0.45, 0.95]];
   const BLOEMEN = [[1, 1, 1], [1, 0.85, 0.2], [1, 0.45, 0.65], [0.7, 0.45, 1], [1, 0.55, 0.2]];
 
@@ -448,7 +478,15 @@
       doos(THREE, 1.1, 0.06, 0.07, 0, 0, 0.62, 0xd94a4a)
     ]), MAX_MENSEN);
 
-    return { THREE, scene, kroon, stam, schaduw, struik, bloem, eenden, banken, shirt, rest, fiets, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
+    // Schotse hooglander: bruin-oranje, harig, met lange hoorns en een pony
+    const koe = maak(samenvoegen(THREE, [
+      bol(THREE, 0.5, 0, 0, 0.85, 0xa9501f, 1.7, 0.95, 0.95), bol(THREE, 0.55, 0, 0, 0.62, 0xc2622b, 1.55, 1.0, 0.6),
+      bol(THREE, 0.32, 1.0, 0, 0.82, 0x8f4219, 1.0, 0.9, 0.95), bol(THREE, 0.28, 1.1, 0, 1.0, 0xd9863f, 1, 1.2, 0.8),
+      doos(THREE, 0.1, 0.6, 0.08, 1.02, 0.42, 1.12, 0xf1e6c8), doos(THREE, 0.1, 0.6, 0.08, 1.02, -0.42, 1.12, 0xf1e6c8),
+      doos(THREE, 0.14, 0.14, 0.5, 0.55, 0.28, 0.25, 0x5a2a12), doos(THREE, 0.14, 0.14, 0.5, 0.55, -0.28, 0.25, 0x5a2a12),
+      doos(THREE, 0.14, 0.14, 0.5, -0.55, 0.28, 0.25, 0x5a2a12), doos(THREE, 0.14, 0.14, 0.5, -0.55, -0.28, 0.25, 0x5a2a12)
+    ]), MAX_KOEIEN);
+    return { THREE, scene, koe, kroon, stam, schaduw, struik, bloem, eenden, banken, shirt, rest, fiets, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
   }
 
   function vulBankenEnEenden() {
@@ -461,6 +499,8 @@
     wereld.eenden.forEach(d => { d.z = hoogte(d.lon, d.lat); });
     wereld.eenden.slice(0, MAX_EENDEN).forEach((d, i) => { sc.kleur.setRGB(...(d.kleur < 0.3 ? [0.75, 0.6, 0.45] : [1, 1, 1])); e.setColorAt(i, sc.kleur); });
     if (e.instanceColor) e.instanceColor.needsUpdate = true;
+    for (const k of wereld.koeien || []) k.z = hoogte(k.lon, k.lat);
+    sc.koe.count = Math.min((wereld.koeien || []).length, MAX_KOEIEN);
     const m = wereld.mensen;
     sc.shirt.count = sc.rest.count = m.length;
     m.forEach((p, i) => { sc.kleur.setRGB(...SHIRTS[p.kleur]); sc.shirt.setColorAt(i, sc.kleur); });
@@ -471,10 +511,17 @@
     const { eenden, dummy } = sc;
     for (let i = 0; i < eenden.count; i++) {
       const d = wereld.eenden[i], a = d.fase + t * d.tempo;
-      dummy.position.set(d.x + Math.cos(a) * d.straal, d.y + Math.sin(a) * d.straal, (d.z || 0) + 0.04 * Math.sin(t * 2 + d.fase)); dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.set(3, 3, 3);
+      dummy.position.set(d.x + Math.cos(a) * d.straal, d.y + Math.sin(a) * d.straal, (d.z || 0) + 0.04 * Math.sin(t * 2 + d.fase)); dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.set(1.2, 1.2, 1.2);
       dummy.updateMatrix(); eenden.setMatrixAt(i, dummy.matrix);
     }
     eenden.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < sc.koe.count; i++) {      // de kudde grazt rustig rond
+      const k = wereld.koeien[i], a = k.fase + t * k.tempo;
+      dummy.position.set(k.x0 + Math.cos(a) * k.straal, k.y0 + Math.sin(a * 1.3) * k.straal, k.z || 0);
+      dummy.rotation.set(0, 0, Math.atan2(Math.cos(a * 1.3) * 1.3, -Math.sin(a)) + Math.sin(t * 0.3 + i) * 0.4);
+      dummy.scale.set(k.schaal, k.schaal, k.schaal); dummy.updateMatrix(); sc.koe.setMatrixAt(i, dummy.matrix);
+    }
+    sc.koe.instanceMatrix.needsUpdate = true;
     const mensen = wereld.mensen; let nf = 0;
     mensen.forEach((p, i) => {
       p.pos += p.snelheid * dt;
@@ -580,9 +627,9 @@
         sc.kroon.visible = sc.stam.visible = sc.schaduw.visible = z >= 15.5;
         sc.struik.visible = sc.bloem.visible = z >= 16.8;
         const details = z >= 17;
-        sc.banken.visible = sc.eenden.visible = sc.shirt.visible = sc.rest.visible = sc.fiets.visible = details;
+        sc.koe.visible = sc.banken.visible = sc.eenden.visible = sc.shirt.visible = sc.rest.visible = sc.fiets.visible = details;
         const nu = performance.now() / 1000, dt = Math.min(0.1, nu - laatste); laatste = nu;
-        const toon = details && (sc.eenden.count > 0 || sc.shirt.count > 0);
+        const toon = details && (sc.eenden.count > 0 || sc.shirt.count > 0 || sc.koe.count > 0);
         if (toon) beweeg(nu, dt);
         renderer.resetState();
         renderer.render(sc.scene, camera);
@@ -597,7 +644,7 @@
     if (!ruw) return;
     if (!grensBekend && !geforceerd) return;
     voortgang('Bos, paden en water bouwen…');
-    setTimeout(() => { try { bouwWereld(); } catch (e) { console.warn(e); woudStatus('Het bouwen van het bos is niet gelukt.'); } }, 30);
+    setTimeout(() => { try { bouwWereld(); } catch (e) { console.warn(e); woudStatus('Het bouwen van het Bos is niet gelukt.'); } }, 30);
   }
   async function laadWereld() {
     if (typeof THREE === 'undefined') { woudStatus('De 3D-bibliotheek kon niet geladen worden.'); return; }
@@ -606,7 +653,7 @@
     ruw = verwerk(els);
     bosVlakken = ruw.bos;
     map.addLayer(maakLaag(THREE));
-    voortgang('Grens van het bos zoeken…');
+    voortgang('Grens van het Bos zoeken…');
     doorTimer = setTimeout(() => probeer(true), 8000);       // duurt het zoeken te lang, bouw dan alvast zonder grens
     probeer();
   }
@@ -619,6 +666,6 @@
   map.on('load', () => {
     try { opmaak(); } catch (e) { console.warn(e); }
     try { startHoogte(); } catch (e) { console.warn(e); }
-    laadWereld().catch(e => { woudStatus('De bos-gegevens konden nu niet geladen worden.'); klaarMelden(); console.warn(e); });
+    laadWereld().catch(e => { woudStatus('De Bos-gegevens konden nu niet geladen worden.'); klaarMelden(); console.warn(e); });
   });
 })();

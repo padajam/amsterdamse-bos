@@ -6,9 +6,16 @@
   <title>Amsterdamse Bos 3D</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <style>
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Light.ttf') format('truetype'); font-weight:300; font-style:normal; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Regular.ttf') format('truetype'); font-weight:400; font-style:normal; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Italic.ttf') format('truetype'); font-weight:400; font-style:italic; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Bold.ttf') format('truetype'); font-weight:600 700; font-style:normal; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-BoldItalic.ttf') format('truetype'); font-weight:600 700; font-style:italic; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-ExtraBold.ttf') format('truetype'); font-weight:800 900; font-style:normal; font-display:swap; }
     :root { --groen:#2e7d32; --licht:#e8f5e9; --geel:#ffc83d; --bruin:#8d6e63; --inkt:#1b3a1f; }
     html, body, #map { height:100%; margin:0; }
-    body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color:var(--inkt); }
+    body, button, input, .maplibregl-ctrl, .maplibregl-popup-content { font-family: "Amsterdam Sans", "Trebuchet MS", system-ui, sans-serif; }
+    body { color:var(--inkt); }
     .kaart { background:#fff; border-radius:18px; box-shadow:0 4px 18px rgba(0,0,0,.22); }
     #niveau { position:absolute; top:12px; left:12px; padding:10px 14px; max-width:260px; }
     #niveau h1 { margin:0 0 6px; font-size:15px; }
@@ -51,7 +58,12 @@
     .dier-foto { width:100%; border-radius:10px; margin-bottom:6px; }
     .dier-bron { font-size:11px; opacity:.75; }
     .dier-link { display:inline-block; margin-top:4px; font-size:13px; }
-    @media (max-width:600px) { #dieren { top:auto; bottom:28px; left:auto; right:12px; } }
+    #dieren-knop { display:none; }
+    #soorten { margin-top:8px; border-top:1px solid #e3eee3; padding-top:6px; }
+    #soorten summary { cursor:pointer; font-weight:700; }
+    #soorten ul { margin:6px 0 0; padding-left:18px; }
+    #soorten li { margin:2px 0; } #soorten li i { opacity:.7; font-size:12px; }
+    #hooglanders { margin-top:8px; background:#fff4d6; border-radius:12px; padding:6px 8px; }
 
     /* rondkijken */
     #stand { position:absolute; top:12px; left:50%; transform:translateX(-50%); display:flex; gap:4px; padding:5px; }
@@ -61,7 +73,6 @@
     #tip.weg { opacity:0; }
     #map.kijken, #map.kijken .maplibregl-canvas { cursor:grab; }
     #map.kijken.slepen, #map.kijken.slepen .maplibregl-canvas { cursor:grabbing; }
-    @media (max-width:600px) { #stand { top:auto; bottom:12px; } #tip { top:12px; } }
     /* maquette-effect: scherp in het midden, zacht aan de randen als de kaart gekanteld is */
     .tilt { position:absolute; left:0; right:0; pointer-events:none; opacity:0; transition:opacity .5s;
       -webkit-backdrop-filter:blur(2.5px); backdrop-filter:blur(2.5px); }
@@ -70,9 +81,27 @@
     body.gekanteld .tilt { opacity:1; }
     #map { background:linear-gradient(#bfe6ff,#e8f6ff 60%,#fff7df); }
     #laden { position:absolute; left:50%; top:14px; transform:translateX(-50%); background:#fff; border-radius:20px; padding:8px 16px;
-      font:600 13px system-ui,sans-serif; color:#2d4a22; box-shadow:0 4px 18px rgba(0,0,0,.22); z-index:5; transition:opacity .5s; pointer-events:none; }
+      font-family:inherit; font-weight:700; font-size:13px; color:#2d4a22; box-shadow:0 4px 18px rgba(0,0,0,.22); z-index:5; transition:opacity .5s; pointer-events:none; }
     #laden.weg { opacity:0; }
-    @media (max-width:600px) { #legenda { display:none; } }
+    /* mobiel: alles in vaste zones, niets over elkaar */
+    @media (max-width:600px) {
+      #stand { top:8px; left:8px; transform:none; padding:4px; }
+      #stand button { padding:7px 10px; font-size:13px; }
+      #niveau { top:56px; left:8px; max-width:62vw; padding:6px 10px; }
+      #niveau h1 { display:none; }
+      #niveau-naam { font-size:16px; } #niveau-tekst { font-size:12px; }
+      #knoppen { left:8px; right:8px; bottom:8px; flex-direction:row; overflow-x:auto; gap:6px; padding:6px; -webkit-overflow-scrolling:touch; }
+      #knoppen button { white-space:nowrap; flex:0 0 auto; padding:9px 12px; }
+      #tip { top:auto; bottom:150px; max-width:86vw; }
+      #legenda { top:auto; right:auto; left:8px; bottom:96px; padding:4px; background:transparent; box-shadow:none; }
+      #legenda > div { display:none; }
+      #hoogte-knop { margin-top:0 !important; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+      #dieren-knop { display:block; position:absolute; right:8px; bottom:96px; border:0; border-radius:14px; padding:9px 12px; background:#fff; font:inherit; font-size:13px; font-weight:700; box-shadow:0 2px 8px rgba(0,0,0,.25); cursor:pointer; }
+      #dieren { top:auto; left:8px; right:8px; bottom:138px; max-width:none; max-height:48vh; overflow-y:auto; display:none; }
+      #dieren.open { display:block; }
+      .maplibregl-ctrl-top-right { top:48px; }
+      .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom:60px; }
+    }
   </style>
 </head>
 <body>
@@ -95,11 +124,11 @@
 
 <div id="knoppen" class="kaart">
   <button data-niveau="landschap">🏞️ Landschap</button>
-  <button data-niveau="bos">🌲 Het bos</button>
+  <button data-niveau="bos">🌲 Het Bos</button>
   <button data-niveau="bomen">🌳 Bomen</button>
   <button data-niveau="detail">🔍 Eén boom</button>
   <button data-niveau="micro">🔬 Microscoop</button>
-  <button id="wandel">🥾 Wandel in het bos</button>
+  <button id="wandel">🥾 Wandel in het Bos</button>
 </div>
 
 <div id="legenda" class="kaart">
@@ -112,10 +141,13 @@
 </div>
 
 
+<button id="dieren-knop" aria-expanded="false">🦋 Wie zagen we?</button>
 <div id="dieren" class="kaart">
   <h2>🦋 Wie zagen we?</h2>
   <div id="dieren-status">Waarnemingen laden…</div>
   <div id="dieren-chips"></div>
+  <div id="hooglanders">🐂 <b>Schotse hooglanders</b> grazen in het Schinkelbos. Ze houden gras en riet kort, zo blijft er ruimte voor bloemen en insecten.</div>
+  <details id="soorten"><summary>🐾 Soorten uit de omgeving</summary><div id="soorten-lijst">Laden…</div></details>
   <div id="dieren-bron">Alleen waarnemingen binnen het Amsterdamse Bos, van de afgelopen 30 dagen, door bezoekers via <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a>.</div>
 </div>
 
@@ -128,7 +160,7 @@
     <div id="mic-x">1×</div>
     <input id="mic-slider" type="range" min="0" max="100" value="0" aria-label="Vergroting">
     <div id="mic-tekst"></div>
-    <button id="mic-sluit">Terug naar het bos</button>
+    <button id="mic-sluit">Terug naar het Bos</button>
   </div>
 </div>
 
@@ -138,8 +170,8 @@
 <script>
 /* ---------- niveaus: van landschap tot microscopisch ---------- */
 const NIVEAUS = [
-  { id:'landschap', vanaf:0,    naam:'🏞️ Landschap', zoom:12,   tekst:'Het hele bos in één oogopslag. De gele gloed laat zien waar de bomen staan.' },
-  { id:'bos',       vanaf:13.5, naam:'🌲 Het bos',   zoom:14.5, tekst:'Elk puntje is een boom. Zoom verder in!' },
+  { id:'landschap', vanaf:0,    naam:'🏞️ Landschap', zoom:12,   tekst:'Het hele Bos in één oogopslag. De gele gloed laat zien waar de bomen staan.' },
+  { id:'bos',       vanaf:13.5, naam:'🌲 Het Bos',   zoom:14.5, tekst:'Elk puntje is een boom. Zoom verder in!' },
   { id:'bomen',     vanaf:15.5, naam:'🌳 Bomen',     zoom:17,   tekst:'Nu staan de bomen rechtop. Kantel de kaart met Ctrl + slepen.' },
   { id:'detail',    vanaf:18.5, naam:'🔍 Eén boom',  zoom:19.3, tekst:'Tik op een boom voor zijn verhaal.' },
   { id:'micro',     vanaf:19.8, naam:'🔬 Microscoop',zoom:20,   tekst:'Tik op een boom en kies "Onder de microscoop" om in een blad te kijken.' }
@@ -172,7 +204,7 @@ const VERHALEN = [
   [/highest tree/i,      'De hoogste boom van Noord-Holland! 🏆'],
   [/planted around 1865/i,'Geplant rond 1865: al ruim 160 jaar oud. 🎂'],
   [/dead tree/i,         'Een dode boom: een hotel voor insecten, schimmels en spechten. 🐞'],
-  [/planted in 1895/i,   'De oudste boom van het bos, geplant in 1895. 👑']
+  [/planted in 1895/i,   'De oudste boom van het Bos, geplant in 1895. 👑']
 ];
 function verhaal(p) {
   const tekst = p.note || p.description || '';
@@ -418,7 +450,43 @@ function toonWaarnemingen(lijst) {
 }
 function filterDieren() { for (const m of dierMarkers) m.el.style.display = zichtbaar.has(m.groep) ? '' : 'none'; }
 
+document.getElementById('dieren-knop').addEventListener('click', e => {
+  const open = document.getElementById('dieren').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', open);
+});
+
+/* soorten uit de omgeving: waarneming.nl (Observation.org) levert zijn gegevens aan GBIF, een open bron.
+   Let op: voor Nederland zijn die gegevens samengevoegd per vak van 5 x 5 km: een beeld van de omgeving, niet van één plek. */
+const OBS_DATASET = '8a863029-f435-446a-821e-275f4f641165';
+async function haalSoorten() {
+  const sleutel = 'gbif-soorten-v1', bewaard = await cache.get(sleutel, 7 * 864e5);
+  if (bewaard) return bewaard;
+  const jaar = new Date().getFullYear();
+  const wkt = 'POLYGON((4.75 52.27,4.92 52.27,4.92 52.37,4.75 52.37,4.75 52.27))';
+  const r = await fetch('https://api.gbif.org/v1/occurrence/search?' + new URLSearchParams({ datasetKey:OBS_DATASET, geometry:wkt, year:(jaar - 2) + ',' + jaar, limit:0, facet:'speciesKey', facetLimit:12 }));
+  if (!r.ok) throw new Error('GBIF soorten: HTTP ' + r.status);
+  const sleutels = (((await r.json()).facets || [])[0] || { counts:[] }).counts.map(c => c.name);
+  const lijst = (await Promise.all(sleutels.map(async k => {
+    try {
+      const [a, b] = await Promise.all([ fetch('https://api.gbif.org/v1/species/' + k).then(x => x.json()), fetch('https://api.gbif.org/v1/species/' + k + '/vernacularNames?limit=100').then(x => x.json()) ]);
+      const nl = (b.results || []).find(v => v.language === 'nld');
+      return { naam: nl ? nl.vernacularName : (a.vernacularName || a.canonicalName || a.scientificName), latijn: a.canonicalName || a.scientificName };
+    } catch (e) { return null; }
+  }))).filter(Boolean);
+  if (lijst.length) cache.set(sleutel, lijst);
+  return lijst;
+}
+async function toonSoorten() {
+  const el = document.getElementById('soorten-lijst');
+  try {
+    const lijst = await haalSoorten();
+    if (!lijst.length) { document.getElementById('soorten').style.display = 'none'; return; }
+    el.innerHTML = '<ul>' + lijst.map(s => `<li>${esc(s.naam)} <i>${esc(s.latijn)}</i></li>`).join('') + '</ul>' +
+      '<div class="dier-bron">Meest gemelde soorten in de omgeving van het Bos, van waarneming.nl (Observation.org) via <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a>. Gegevens per vak van 5 × 5 km.</div>';
+  } catch (e) { document.getElementById('soorten').style.display = 'none'; console.warn(e); }
+}
+
 map.on('load', async () => {
+  toonSoorten();
   try { bosPlaats = await zoekBos(); tekenGrens(); } catch (e) { console.warn(e); }
   if (window.grensKlaar) window.grensKlaar();          // de wereld kan nu bouwen; de waarnemingen komen daarna
   try { const lijst = await haalWaarnemingen(); toonWaarnemingen(lijst); }
@@ -530,7 +598,7 @@ document.getElementById('wandel').addEventListener('click', () => {
   }
   zetStand(true);
   map.flyTo({ center:plek, zoom:19.2, pitch:78, bearing:map.getBearing() + 40, duration:4000 });
-  map.once('moveend', () => toonTip('🥾 Je staat in het bos! Sleep om rond te kijken en scroll om dichterbij of verder weg te gaan.', 8000));
+  map.once('moveend', () => toonTip('🥾 Je staat in het Bos! Sleep om rond te kijken en scroll om dichterbij of verder weg te gaan.', 8000));
 });
 
 // bij het openen: korte uitleg
