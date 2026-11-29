@@ -179,7 +179,7 @@
           for (const b of buiten) w.water.push(maakVlak([b, ...binnen.filter(h => inRingen(h[0][0], h[0][1], [b]))]));
         }
       } else if (t.waterway && geo) w.waterlijnen.push(geo);
-      else if (t.highway && geo) w.paden.push({ geo, soort: t.highway === 'cycleway' ? 'fiets' : /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential)(_link)?$/.test(t.highway) ? 'weg' : /^(service|living_street)$/.test(t.highway) ? 'straat' : /^(track|bridleway)$/.test(t.highway) ? 'zand' : 'pad' });
+      else if (t.highway && geo) w.paden.push({ geo, brug: !!t.bridge && t.bridge !== 'no', soort: t.highway === 'cycleway' ? 'fiets' : /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential)(_link)?$/.test(t.highway) ? 'weg' : /^(service|living_street)$/.test(t.highway) ? 'straat' : /^(track|bridleway)$/.test(t.highway) ? 'zand' : 'pad' });
       else if (t.natural === 'tree_row' && geo) w.rijen.push(geo);
     }
     return w;
@@ -441,6 +441,7 @@
       map.addLayer({ id: 'pad-korrel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[0], 'line-opacity': 0.5, 'line-dasharray': [0.05, 1.4], 'line-width': breed(0.3, 11), 'line-translate': [1, -1] } }, voor);
       map.addLayer({ id: 'pad-glans-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[1], 'line-opacity': 0.55, 'line-dasharray': [0.05, 2.1], 'line-width': breed(0.25, 9), 'line-translate': [-2, 1] } }, voor);
     }
+    for (const z of [-1, 1]) map.addLayer({ id: 'brug-leuning-' + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'brug'], true], minzoom: 16, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#e8e2d2', 'line-width': breed(0.25, 10), 'line-offset': breed(0.9 * z, 38 * z) } }, voor);
     map.addLayer({ id: 'pad-midden', type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], 'fiets'], minzoom: 15.5, paint: { 'line-color': '#fff6e8', 'line-opacity': 0.85, 'line-dasharray': [3, 3], 'line-width': breed(0.1, 3.5) } }, voor);
   }
 
@@ -487,19 +488,35 @@
     }
 
     const water = w.water.filter(v => v.ringen[0].some(p => inBosGrens(p[0], p[1])));
-    const padenSoort = [];
-    for (const pd of w.paden) for (const l of knip(pd.geo)) padenSoort.push({ l, soort: pd.soort });
-    const paden = padenSoort.map(pd => pd.l);
     const waterlijnen = [].concat(...w.waterlijnen.map(knip));
+    masker.waterlijn = waterlijnen.length ? maakMasker(waterlijnen.map(l => [l]), { lijn: true, lijnBreedteM: 5 }) : null;
+    const zonderWater = lijn => {            // wegen en paden lopen niet door water: alleen stukken op het droge (bruggen blijven heel)
+      const uit = []; let cur = [];
+      const klaar = () => { if (cur.length > 1) uit.push(cur); cur = []; };
+      cur.push(lijn[0]);
+      for (let i = 0; i < lijn.length - 1; i++) {
+        const a = lijn[i], b = lijn[i + 1], n = Math.max(1, Math.ceil(Math.hypot((b[0] - a[0]) * M_LON, (b[1] - a[1]) * M_LAT) / 3));
+        for (let k = (i === 0 ? 0 : 1); k <= n; k++) {
+          const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n];
+          if (inWater(p[0], p[1])) klaar(); else cur.push(p);
+        }
+      }
+      klaar(); return uit;
+    };
+    const padenSoort = [];
+    for (const pd of w.paden) for (const l of knip(pd.geo)) {
+      if (pd.brug) padenSoort.push({ l, soort: pd.soort, brug: true });
+      else for (const stuk of zonderWater(l)) padenSoort.push({ l: stuk, soort: pd.soort, brug: false });
+    }
+    const paden = padenSoort.map(pd => pd.l);
     zetBron('wereld-water', water.map(v => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: v.ringen } })));
     zetBron('wereld-waterlijn', waterlijnen.map(l => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } })));
-    zetBron('wereld-paden', padenSoort.map(pd => ({ type: 'Feature', properties: { soort: pd.soort }, geometry: { type: 'LineString', coordinates: pd.l } })));
+    zetBron('wereld-paden', padenSoort.map(pd => ({ type: 'Feature', properties: { soort: pd.soort, brug: pd.brug }, geometry: { type: 'LineString', coordinates: pd.l } })));
     const hout = w.bos.filter(v => v.ringen[0].some(pt => inBosGrens(pt[0], pt[1])));
     zetBron('wereld-hout', hout.map(v => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: v.ringen } })));
     maakLagen();
     masker.pad = maakMasker(paden.map(l => [l]), { lijn: true, lijnBreedteM: 6 });
     masker.padSmal = maakMasker(paden.map(l => [l]), { lijn: true, lijnBreedteM: 2.5 });
-    masker.waterlijn = waterlijnen.length ? maakMasker(waterlijnen.map(l => [l]), { lijn: true, lijnBreedteM: 5 }) : null;
 
     // paden in meters: voor bankjes en wandelaars
     const segmenten = [], routes = [];
