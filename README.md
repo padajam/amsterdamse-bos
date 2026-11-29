@@ -47,3 +47,15 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - Onderin staat een tabbalk (Zoomen, Plekken, Ontdek, Seizoen) met één blad dat omhoog komt; tik op het actieve tabje of ✕ om te sluiten.
 - Bomen, struiken en dieren hebben zachte schaduwverloop (gemiddelde normalen) en het gras en bos hebben zachte vlekken als textuur.
 - Bosiconen: vos, Schotse hooglander, ringslang en dagpauwoog, met infokaartjes en "Zoek op de kaart". Vlinder en slang zijn groter getekend dan in het echt, anders zie je ze niet.
+
+## Startscherm, donkere modus en feedback
+- Bij het openen kies je **Verder als gast** of **Inloggen als editor**. De 🌙/☀️-knop wisselt donkere en lichte modus (onthouden per apparaat).
+- De 💬-knop laat je op de kaart of een onderdeel tikken, en dan naam, titel, context en eventueel een bijlage invullen.
+- Zonder Supabase werkt feedback in demo-stand (alleen op het eigen apparaat) en kun je nog niet echt inloggen.
+
+### Supabase instellen (eenmalig, gratis)
+1. Maak een account en een nieuw project op supabase.com.
+2. Open **SQL Editor** > **New query**, plak de inhoud van `supabase/setup.sql`, klik **Run**.
+3. Ga naar **Authentication > Users > Add user** en maak jezelf aan met e-mailadres en wachtwoord (inloggen gaat met e-mail, niet met een gebruikersnaam).
+4. Voer onderaan `supabase/setup.sql` de regel `insert into public.editors ...` uit met jouw e-mailadres, zodat je editor bent.
+5. Ga naar **Project Settings > API** en zet de *Project URL* en de *anon public key* in `supabase-config.js`. Gebruik nooit de service_role-sleutel.
