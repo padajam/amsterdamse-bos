@@ -33,7 +33,7 @@
   const HOUT = [[0, 0x8f9c78], [70, 0x97ab6b], [95, 0x7fc060], [150, 0x6fa84a], [250, 0x7a9a45], [290, 0x9a9050], [330, 0x8b7e5a], [366, 0x8f9c78]];
   const WATER = [[0, 0x4e8596], [90, 0x3a9bb0], [170, 0x2f93a3], [260, 0x34869a], [320, 0x42788a], [366, 0x4e8596]];
   const HERFSTKLEUREN = [hex(0xe6b422), hex(0xd9731c), hex(0xc0392b), hex(0xb8860b)];
-  const TAKKEN = [0.36, 0.30, 0.26], ZOMERBLAD = [0.3, 0.58, 0.2], LENTEBLAD = [0.46, 0.74, 0.26], BLOESEMROZE = [1, 0.72, 0.82];
+  const TAKKEN = [0.36, 0.30, 0.26], ZOMERBLAD = [0.3, 0.58, 0.2], LENTEBLAD = [0.46, 0.74, 0.26], BLOESEMROZE = [1, 0.62, 0.78];
 
   function dagVanJaar(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5); }
   function seizoenNaam(doy) { return doy >= 79 && doy < 172 ? 'lente' : doy >= 172 && doy < 266 ? 'zomer' : doy >= 266 && doy < 355 ? 'herfst' : 'winter'; }
@@ -54,8 +54,7 @@
     const h = klem(s.herfst * 1.3 - 0.3 * h1, 0, 1);
     c = mixK(c, HERFSTKLEUREN[Math.floor(h2 * 4) % 4], h);
     c = mixK(TAKKEN, c, glad(s.blad, 0.1, 0.7));
-    if (kers && s.bloesem > 0) c = mixK(c, h1 < 0.5 ? BLOESEMROZE : [1, 0.93, 0.96], s.bloesem);
-    else if (s.bloesem > 0 && h2 < 0.14) c = mixK(c, BLOESEMROZE, s.bloesem);
+    if (kers && s.bloesem > 0) c = mixK(c, h1 < 0.5 ? BLOESEMROZE : [1, 0.82, 0.9], s.bloesem);
     return [c[0] * tint, c[1] * tint, c[2] * tint];
   }
 
@@ -203,5 +202,6 @@
     if (window.zetMoment) window.zetMoment(s, { alt: z.alt, az: z.az, licht: L });
   }
   function begin() { bouwPaneel(); tekenKalender(); toepassen(); }
+  window.Tijd.kiesDatum = (maand, dag) => { stop(); kies(new Date(new Date().getFullYear(), maand, dag, 12)); };
   if (!map.loaded()) map.on('load', begin); else begin();
 })();

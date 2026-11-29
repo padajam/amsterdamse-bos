@@ -70,3 +70,8 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - **Rapportage** toont bezoeken per dag, apparaten, donkere modus en wat bezoekers aanklikken (zoomniveaus, plekken, bosiconen, seizoenen, microscoop enzovoort). Alles is anoniem en wordt standaard zonder editors geteld.
 - Eenmalig: voer `supabase/setup-rapport.sql` uit in Supabase. Zonder dat meet de app niets en blijft de rapportage leeg.
 - Privacy: er worden geen namen, IP-adressen of cookies bewaard, alleen een willekeurig bezoeknummer. Bezoekers met "Do Not Track" worden niet gemeten. Laat een privacyfunctionaris van de gemeente meekijken voordat dit live gaat.
+
+## Bloesempark, klikbare soorten en nieuwe microscooptekeningen
+- Bloesempark: ronde stenen muur (±0,5 m), gras-talud, kersenbomen iets lager (verlaging) en alleen binnen de cirkel. Bomen op water of paden worden overal weggefilterd. Straal en middelpunt zijn schattingen.
+- "Soorten in het bos" is klikbaar: een dier aanklikken vliegt naar dat dier op de kaart.
+- `micro-tekeningen.js`: alle microscooptekeningen in moderne vectorstijl (verlopen, glans, schaduw).

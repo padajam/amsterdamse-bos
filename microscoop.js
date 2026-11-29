@@ -71,7 +71,8 @@
   let huidig = ORG[0], laag = [], cat = 'alles';
   function kiesOrganisme(org) {
     huidig = org; svg.innerHTML = ''; laag = [];
-    org.teken.forEach((fn, i) => { const g = E('g', { class: 'laag' }, svg); g.style.opacity = i === 0 ? 1 : 0; fn(g); laag.push(g); });
+    const tekenFns = (window.MicroTekeningen && window.MicroTekeningen.teken(org.id, svg)) || org.teken;
+    tekenFns.forEach((fn, i) => { const g = E('g', { class: 'laag' }, svg); g.style.opacity = i === 0 ? 1 : 0; fn(g); laag.push(g); });
     document.getElementById('mic-titel').textContent = org.emoji + ' ' + org.naam;
     const b = document.getElementById('mic-bron');
     b.innerHTML = org.bron.startsWith('http') ? `Bron: <a href="${org.bron}" target="_blank" rel="noopener">amsterdamsebos.nl</a>` : 'Bron: algemene biologische kennis';
