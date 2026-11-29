@@ -23,3 +23,9 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - Het bos wordt eerder getoond; de waarnemingen komen daarna.
 - Buiten het Amsterdamse Bos en het Schinkelbos is alles afgedekt en staan geen bomen; alleen binnen 100 m van de grens blijven gebouwen staan.
 - Speelser: struiken, bloemen, wandelaars, fietsers, een lucht en frissere kleuren.
+
+## Lettertype, mobiel en Hooglanders
+- Lettertype: Amsterdam Sans (map `fonts/`).
+- Mobiel: de knoppen staan in een scrollbare balk onderaan; "Wie zagen we?" is een knop die een paneel opent, dus niets ligt meer over elkaar.
+- Schotse hooglanders grazen in het Schinkelbos; eendjes zijn kleiner.
+- "Soorten uit de omgeving": meest gemelde soorten van waarneming.nl (Observation.org) via GBIF, per vak van 5 × 5 km.
