@@ -59,3 +59,8 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 3. Ga naar **Authentication > Users > Add user** en maak jezelf aan met e-mailadres en wachtwoord (inloggen gaat met e-mail, niet met een gebruikersnaam).
 4. Voer onderaan `supabase/setup.sql` de regel `insert into public.editors ...` uit met jouw e-mailadres, zodat je editor bent.
 5. Ga naar **Project Settings > API** en zet de *Project URL* en de *anon public key* in `supabase-config.js`. Gebruik nooit de service_role-sleutel.
+
+### Editor-pagina en feedback-backlog
+- Na inloggen verschijnt bovenin een knop "✏️ Editor-pagina openen". Daar kun je (tab **Teksten**) de teksten van het startscherm, de bosiconen en de kaartlabels van Boswinkel en Bloesempark aanpassen, en per tekst terugzetten naar de standaard.
+- Tab **Feedback** is de backlog: filter op status, zet de status (nieuw, in behandeling, klaar, afgewezen), open bijlagen en spring naar de aangewezen plek op de kaart.
+- Eenmalig: voer ook `supabase/setup-teksten.sql` uit in Supabase (na `setup.sql`).
