@@ -415,12 +415,12 @@
     const SOORTEN = { fiets: ['#a86a50', '#e8a98c', 0.75], pad: ['#a8793f', '#d9bf88', 0.8], zand: ['#9a7c4c', '#dcc592', 1.0] };
     for (const [s, [rand, vul, f]] of Object.entries(SOORTEN)) {
       const filter = ['==', ['get', 'soort'], s];
-      map.addLayer({ id: 'pad-rand-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rand, 'line-width': breed(1.4 * f, 60 * f) } }, voor);
-      map.addLayer({ id: 'pad-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': vul, 'line-width': breed(0.8 * f, 40 * f) } }, voor);
+      map.addLayer({ id: 'pad-rand-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rand, 'line-width': breed(1.9 * f, 80 * f) } }, voor);
+      map.addLayer({ id: 'pad-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': vul, 'line-width': breed(1.4 * f, 62 * f) } }, voor);
     }
     for (const [s, f] of [['pad', 0.8], ['zand', 1.0]]) {         // kinderkopjes: twee rijen lichte stenen op een donkerder pad
       const filter = ['==', ['get', 'soort'], s];
-      [[-1, [2.2, 0.55]], [1, [1.6, 0.6]]].forEach(([z, dash]) => map.addLayer({ id: 'pad-steen-' + s + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter, minzoom: 15.5, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#f7ebcb', 'line-dasharray': dash, 'line-offset': breed(0.22 * z * f, 9 * z * f), 'line-width': breed(0.3 * f, 14 * f) } }, voor));
+      [[-1, [2.2, 0.55]], [1, [1.6, 0.6]]].forEach(([z, dash]) => map.addLayer({ id: 'pad-steen-' + s + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter, minzoom: 15.5, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#f7ebcb', 'line-dasharray': dash, 'line-offset': breed(0.34 * z * f, 14 * z * f), 'line-width': breed(0.46 * f, 21 * f) } }, voor));
     }
     for (const [s, kl] of [['fiets', ['#8a4f3b', '#f4b79c']]]) {
       const filter = ['==', ['get', 'soort'], s];
@@ -692,7 +692,7 @@
     const scene = new THREE.Scene();
     const hemi = new THREE.HemisphereLight(0xe8f4ff, 0x86a85c, 0.75); scene.add(hemi);
     const zon = new THREE.DirectionalLight(0xfff0cf, 0.9); zon.position.set(-0.6, -0.8, 1.1); scene.add(zon);
-    const Mat = THREE.MeshLambertMaterial, MatZacht = () => new Mat({ vertexColors: true });
+    const Mat = THREE.MeshLambertMaterial, MatZacht = () => new Mat({ vertexColors: true, emissive: 0x1d3d14 });
     const maak = (geo, max, extra) => { const m = new THREE.InstancedMesh(geo, extra || new Mat({ vertexColors: true, flatShading: true }), max); m.count = 0; m.frustumCulled = false; if (!extra || extra.vertexColors) { m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.array.fill(1); } scene.add(m); return m; };    // instanceColor meteen aanmaken, anders blijft de shader zonder kleur
 
     const kroonGeo = samenvoegen(THREE, [
@@ -701,7 +701,22 @@
       blob(THREE, -0.7, 0.35, 0.5, 0.38, 0xe6e6e6, 8), blob(THREE, 0.75, -0.2, -0.2, 0.34, 0xbdbdbd, 9), blob(THREE, 0.2, 0.75, -0.05, 0.36, 0xcdcdcd, 10), blob(THREE, -0.35, -0.7, 0.35, 0.33, 0xdcdcdc, 14)
     ], 0.1, true);
     const stamGeo = (() => { const g = new THREE.CylinderGeometry(0.55, 1, 1, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5); return samenvoegen(THREE, [{ geo: g, kleur: 0x6b3f2a }]); })();
-    const kroon = maak(kroonGeo, MAX_BOMEN, MatZacht()), stam = maak(stamGeo, MAX_BOMEN);
+    const kroonMat = MatZacht();
+    kroonMat.onBeforeCompile = sh => {            // bladtextuur: ruis op de plek in de kroon, geen UV's nodig
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBlad;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlad = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vBlad;
+float hb(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hb(i), hb(i + vec3(1,0,0)), f.x), mix(hb(i + vec3(0,1,0)), hb(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hb(i + vec3(0,0,1)), hb(i + vec3(1,0,1)), f.x), mix(hb(i + vec3(0,1,1)), hb(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+{ float a = vn(vBlad * 5.0), b = vn(vBlad * 13.0), c = vn(vBlad * 28.0);
+  float blad = smoothstep(0.35, 0.75, b * 0.6 + c * 0.4);
+  diffuseColor.rgb *= 0.74 + 0.5 * blad + 0.12 * (a - 0.5);
+  diffuseColor.rgb += vec3(0.06, 0.1, 0.0) * smoothstep(0.78, 0.95, c); }`);
+    };
+    const kroon = maak(kroonGeo, MAX_BOMEN, kroonMat), stam = maak(stamGeo, MAX_BOMEN);
     const takkenGeo = (() => { const dl = []; for (let k = 0; k < 7; k++) for (const [len, z0, tilt] of [[1.25, -0.5, 0.5], [0.65, 0.2, 0.75]]) {
       const g = new THREE.CylinderGeometry(0.025, 0.075, len, 4); g.rotateX(Math.PI / 2); g.translate(0, 0, len / 2); g.rotateY(tilt); g.rotateZ(k * 0.9 + z0); g.translate(0, 0, z0); dl.push({ geo: g, kleur: k % 2 ? 0x6e5a44 : 0x5a4936 }); } return samenvoegen(THREE, dl, 0.1); })();
     const takken = maak(takkenGeo, MAX_BOMEN);

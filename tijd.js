@@ -33,7 +33,7 @@
   const HOUT = [[0, 0x8f9c78], [70, 0x97ab6b], [95, 0x7fc060], [150, 0x6fa84a], [250, 0x7a9a45], [290, 0x9a9050], [330, 0x8b7e5a], [366, 0x8f9c78]];
   const WATER = [[0, 0x4e8596], [90, 0x3a9bb0], [170, 0x2f93a3], [260, 0x34869a], [320, 0x42788a], [366, 0x4e8596]];
   const HERFSTKLEUREN = [hex(0xe6b422), hex(0xd9731c), hex(0xc0392b), hex(0xb8860b)];
-  const TAKKEN = [0.36, 0.30, 0.26], ZOMERBLAD = [0.3, 0.58, 0.2], LENTEBLAD = [0.46, 0.74, 0.26], BLOESEMROZE = [1, 0.62, 0.78];
+  const TAKKEN = [0.36, 0.30, 0.26], ZOMERBLAD = [0.34, 0.68, 0.24], LENTEBLAD = [0.52, 0.82, 0.3], BLOESEMROZE = [1, 0.62, 0.78];
 
   function dagVanJaar(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5); }
   function seizoenNaam(doy) { return doy >= 79 && doy < 172 ? 'lente' : doy >= 172 && doy < 266 ? 'zomer' : doy >= 266 && doy < 355 ? 'herfst' : 'winter'; }
@@ -47,7 +47,7 @@
     };
   }
   function boomKleur(s, zaad, naald, bijzonder, kers) {    // kleur van een kroon (wordt vermenigvuldigd met de grijstinten van het model)
-    const h1 = rnd(zaad, 9), h2 = rnd(zaad, 10), tint = 0.9 + 0.2 * h1;
+    const h1 = rnd(zaad, 9), h2 = rnd(zaad, 10), tint = 0.96 + 0.18 * h1;
     if (naald) return [0.12 * tint, 0.4 * tint, 0.18 * tint];
     if (bijzonder) return [0.95, 0.8, 0.25];
     let c = mixK(ZOMERBLAD, LENTEBLAD, s.lente);
