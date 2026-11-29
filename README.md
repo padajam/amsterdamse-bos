@@ -17,3 +17,9 @@ Open `index.html` door erop te dubbelklikken (internet is nodig voor de kaartlaa
 - **Wie zagen we?**: waarnemingen van de afgelopen 30 dagen via de open API van iNaturalist, met filter per soortgroep
 
 Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als `bomen-data.js` klaar zodat de pagina zonder webserver werkt). Ontbrekende hoogtes zijn geschat.
+
+## Sneller, mooier en schoner (nieuw)
+- De kaart onthoudt de bosgegevens in de browser: de tweede keer laden gaat veel sneller.
+- Het bos wordt eerder getoond; de waarnemingen komen daarna.
+- Buiten het Amsterdamse Bos en het Schinkelbos is alles afgedekt en staan geen bomen; alleen binnen 100 m van de grens blijven gebouwen staan.
+- Speelser: struiken, bloemen, wandelaars, fietsers, een lucht en frissere kleuren.

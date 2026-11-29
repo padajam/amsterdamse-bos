@@ -68,11 +68,16 @@
     #tilt-boven { top:0; height:24%; -webkit-mask-image:linear-gradient(#000,transparent); mask-image:linear-gradient(#000,transparent); }
     #tilt-onder { bottom:0; height:22%; -webkit-mask-image:linear-gradient(transparent,#000); mask-image:linear-gradient(transparent,#000); }
     body.gekanteld .tilt { opacity:1; }
+    #map { background:linear-gradient(#bfe6ff,#e8f6ff 60%,#fff7df); }
+    #laden { position:absolute; left:50%; top:14px; transform:translateX(-50%); background:#fff; border-radius:20px; padding:8px 16px;
+      font:600 13px system-ui,sans-serif; color:#2d4a22; box-shadow:0 4px 18px rgba(0,0,0,.22); z-index:5; transition:opacity .5s; pointer-events:none; }
+    #laden.weg { opacity:0; }
     @media (max-width:600px) { #legenda { display:none; } }
   </style>
 </head>
 <body>
 <div id="map"></div>
+<div id="laden">🌱 Kaart laden…</div>
 
 
 <div id="tilt-boven" class="tilt"></div><div id="tilt-onder" class="tilt"></div>
@@ -142,6 +147,20 @@ const NIVEAUS = [
 const niveauBijZoom = z => NIVEAUS.filter(n => z >= n.vanaf).pop();
 
 /* ---------- hulpfuncties ---------- */
+/* kleine opslag in de browser (IndexedDB), zodat een volgend bezoek veel sneller laadt */
+const cache = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((ok, fout) => {
+    try { const r = indexedDB.open('bos-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => fout(r.error); } catch (e) { fout(e); }
+  }));
+  return {
+    async get(k, maxLeeftijd) {
+      try { const db = await open(); return await new Promise(ok => { const q = db.transaction('k').objectStore('k').get(k); q.onsuccess = () => { const v = q.result; ok(v && Date.now() - v.t < maxLeeftijd ? v.d : null); }; q.onerror = () => ok(null); }); }
+      catch (e) { return null; }
+    },
+    async set(k, d) { try { const db = await open(); db.transaction('k', 'readwrite').objectStore('k').put({ t: Date.now(), d }, k); } catch (e) { /* geen opslag: niet erg */ } }
+  };
+})();
 function hash(s) { let h = 0; for (const c of s) h = (h*31 + c.charCodeAt(0)) >>> 0; return h; }
 function zeshoek([lon, lat], r) {
   const dLat = r / 111320, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
@@ -302,9 +321,13 @@ async function vindGebied(naam, patroon, verplicht) {
 }
 async function zoekBos() {
   // het Amsterdamse Bos, plus het Schinkelbos (dat hoort er ook bij)
+  const bewaard = await cache.get('inat-plaats-v1', 7 * 864e5);
+  if (bewaard) return bewaard;
   const [bos, schinkel] = await Promise.all([ vindGebied('Amsterdamse Bos', 'amsterdamse\\s*bos', true), vindGebied('Schinkelbos', 'schinkelbos', false) ]);
   const gebieden = [bos, schinkel].filter(Boolean);
-  return { id: gebieden.map(g => g.id).join(','), geometrieen: gebieden.map(g => g.geometrie).filter(Boolean), heeftSchinkel: !!schinkel };
+  const uit = { id: gebieden.map(g => g.id).join(','), geometrieen: gebieden.map(g => g.geometrie).filter(Boolean), heeftSchinkel: !!schinkel };
+  if (uit.geometrieen.length) cache.set('inat-plaats-v1', uit);
+  return uit;
 }
 
 let bosExtra = [];         // extra stukken van het bos uit OpenStreetMap (bv. het Schinkelbos): lijst van ringen-sets
@@ -396,9 +419,10 @@ function toonWaarnemingen(lijst) {
 function filterDieren() { for (const m of dierMarkers) m.el.style.display = zichtbaar.has(m.groep) ? '' : 'none'; }
 
 map.on('load', async () => {
+  try { bosPlaats = await zoekBos(); tekenGrens(); } catch (e) { console.warn(e); }
+  if (window.grensKlaar) window.grensKlaar();          // de wereld kan nu bouwen; de waarnemingen komen daarna
   try { const lijst = await haalWaarnemingen(); toonWaarnemingen(lijst); }
   catch (e) { document.getElementById('dieren-status').textContent = 'De waarnemingen konden nu niet geladen worden. Probeer het later nog eens.'; console.warn(e); }
-  finally { if (window.grensKlaar) window.grensKlaar(); }
 });
 
 /* ---------- bosgebieden: 3D-bomen overal waar bos is ---------- */
@@ -445,6 +469,7 @@ function inRingen(x, y, ringen) {                   // even-odd: gaten in het bo
   return binnen;
 }
 function inBosGrens(x, y) {                         // binnen het Amsterdamse Bos of het Schinkelbos (als de grens bekend is)
+  if (window.grensMasker) return window.grensMasker.get(x, y);   // razendsnel via een raster (zie wereld.js)
   const gs = bosPlaats && bosPlaats.geometrieen;
   if (!gs || !gs.length) return true;
   for (const g of gs) {
