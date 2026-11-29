@@ -861,7 +861,7 @@
     const { eenden, dummy } = sc;
     for (let i = 0; i < eenden.count; i++) {
       const d = wereld.eenden[i], a = d.fase + t * d.tempo;
-      dummy.position.set(d.x + Math.cos(a) * d.straal, d.y + Math.sin(a) * d.straal, (d.z || 0) + 0.04 * Math.sin(t * 2 + d.fase)); dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.set(1.2, 1.2, 1.2);
+      dummy.position.set(d.x + Math.cos(a) * d.straal, d.y + Math.sin(a) * d.straal, (d.z || 0) + 0.04 * Math.sin(t * 2 + d.fase)); dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.set(0.5, 0.5, 0.5);
       dummy.updateMatrix(); eenden.setMatrixAt(i, dummy.matrix);
     }
     eenden.instanceMatrix.needsUpdate = true;
