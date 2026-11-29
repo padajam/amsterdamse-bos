@@ -5,70 +5,278 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Amsterdamse Bos 3D</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <style>html, body, #map { height: 100%; margin: 0; }</style>
+  <style>
+    :root { --groen:#2e7d32; --licht:#e8f5e9; --geel:#ffc83d; --bruin:#8d6e63; --inkt:#1b3a1f; }
+    html, body, #map { height:100%; margin:0; }
+    body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color:var(--inkt); }
+    .kaart { background:#fff; border-radius:18px; box-shadow:0 4px 18px rgba(0,0,0,.22); }
+    #niveau { position:absolute; top:12px; left:12px; padding:10px 14px; max-width:260px; }
+    #niveau h1 { margin:0 0 6px; font-size:15px; }
+    #niveau-naam { font-size:19px; font-weight:700; }
+    #niveau-tekst { font-size:13px; margin-top:2px; }
+    #knoppen { position:absolute; left:12px; bottom:28px; display:flex; flex-direction:column; gap:6px; padding:8px; }
+    #knoppen button { border:0; border-radius:12px; padding:8px 12px; background:var(--licht); color:var(--inkt);
+      font:inherit; font-size:14px; text-align:left; cursor:pointer; }
+    #knoppen button:hover, #knoppen button.actief { background:var(--geel); }
+    #legenda { position:absolute; top:12px; right:56px; padding:10px 14px; font-size:13px; }
+    #legenda div { display:flex; align-items:center; gap:8px; margin:3px 0; }
+    #legenda i { width:14px; height:14px; border-radius:50%; display:inline-block; }
+    .maplibregl-popup-content { border-radius:16px; padding:14px 16px; font-family:inherit; max-width:260px; }
+    .maplibregl-popup-content h3 { margin:0 0 4px; font-size:17px; }
+    .maplibregl-popup-content p { margin:4px 0; font-size:13px; }
+    .maplibregl-popup-content button { margin-top:6px; border:0; border-radius:10px; background:var(--geel);
+      padding:6px 10px; font:inherit; font-size:13px; cursor:pointer; }
+    /* microscoop */
+    #microscoop { position:absolute; inset:0; background:rgba(10,30,15,.55); display:none; align-items:center; justify-content:center; }
+    #microscoop.aan { display:flex; }
+    #mic-venster { width:min(92vw,460px); padding:16px; text-align:center; }
+    #mic-lens { width:300px; height:300px; max-width:70vw; max-height:70vw; margin:8px auto; border-radius:50%;
+      border:8px solid var(--bruin); overflow:hidden; background:#cfe8c8; position:relative; }
+    #mic-lens svg { position:absolute; inset:0; width:100%; height:100%; transform-origin:50% 50%; }
+    #mic-lens .laag { transition:opacity .25s; }
+    #mic-x { font-size:22px; font-weight:700; }
+    #mic-tekst { min-height:40px; font-size:14px; }
+    #mic-venster input { width:90%; }
+    #mic-sluit { border:0; background:var(--licht); border-radius:10px; padding:6px 14px; font:inherit; cursor:pointer; margin-top:8px; }
+    @media (max-width:600px) { #legenda { display:none; } }
+  </style>
 </head>
 <body>
 <div id="map"></div>
+
+<div id="niveau" class="kaart">
+  <h1>🌳 Amsterdamse Bos</h1>
+  <div id="niveau-naam"></div>
+  <div id="niveau-tekst"></div>
+</div>
+
+<div id="knoppen" class="kaart">
+  <button data-niveau="landschap">🏞️ Landschap</button>
+  <button data-niveau="bos">🌲 Het bos</button>
+  <button data-niveau="bomen">🌳 Bomen</button>
+  <button data-niveau="detail">🔍 Eén boom</button>
+  <button data-niveau="micro">🔬 Microscoop</button>
+</div>
+
+<div id="legenda" class="kaart">
+  <div><i style="background:#43a047"></i> Loofboom</div>
+  <div><i style="background:#00695c"></i> Naaldboom</div>
+  <div><i style="background:#9ccc65"></i> Nog onbekend</div>
+  <div><i style="background:#ffc83d"></i> Bijzondere boom ⭐</div>
+</div>
+
+<div id="microscoop">
+  <div id="mic-venster" class="kaart">
+    <div><b id="mic-titel">Onder de microscoop</b></div>
+    <div id="mic-lens">
+      <svg id="mic-svg" viewBox="-150 -150 300 300"></svg>
+    </div>
+    <div id="mic-x">1×</div>
+    <input id="mic-slider" type="range" min="0" max="100" value="0" aria-label="Vergroting">
+    <div id="mic-tekst"></div>
+    <button id="mic-sluit">Terug naar het bos</button>
+  </div>
+</div>
+
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
-const map = new maplibregl.Map({
-  container: 'map',
-  style: 'https://tiles.openfreemap.org/styles/liberty', // gratis, 3D-gebouwen
-  center: [4.835, 52.319],
-  zoom: 15,
-  pitch: 60,
-  bearing: -20
-});
-map.addControl(new maplibregl.NavigationControl());
+/* ---------- niveaus: van landschap tot microscopisch ---------- */
+const NIVEAUS = [
+  { id:'landschap', vanaf:0,    naam:'🏞️ Landschap', zoom:12,   tekst:'Het hele bos in één oogopslag. De gele gloed laat zien waar de bomen staan.' },
+  { id:'bos',       vanaf:13.5, naam:'🌲 Het bos',   zoom:14.5, tekst:'Elk puntje is een boom. Zoom verder in!' },
+  { id:'bomen',     vanaf:15.5, naam:'🌳 Bomen',     zoom:17,   tekst:'Nu staan de bomen rechtop. Kantel de kaart met Ctrl + slepen.' },
+  { id:'detail',    vanaf:18.5, naam:'🔍 Eén boom',  zoom:19.3, tekst:'Tik op een boom voor zijn verhaal.' },
+  { id:'micro',     vanaf:19.8, naam:'🔬 Microscoop',zoom:20,   tekst:'Tik op een boom en kies "Onder de microscoop" om in een blad te kijken.' }
+];
+const niveauBijZoom = z => NIVEAUS.filter(n => z >= n.vanaf).pop();
 
-// puntje -> klein zeshoekje van ~3 m, zodat het als 3D-boom kan worden getekend
-function hexagon([lon, lat], r = 3) {
-  const dLat = r / 111320;
-  const dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
+/* ---------- hulpfuncties ---------- */
+function hash(s) { let h = 0; for (const c of s) h = (h*31 + c.charCodeAt(0)) >>> 0; return h; }
+function zeshoek([lon, lat], r) {
+  const dLat = r / 111320, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
   const ring = [];
-  for (let i = 0; i <= 6; i++) {
-    const a = (i / 6) * 2 * Math.PI;
-    ring.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
-  }
+  for (let i = 0; i <= 6; i++) { const a = i/6 * 2*Math.PI; ring.push([lon + dLon*Math.cos(a), lat + dLat*Math.sin(a)]); }
   return [ring];
 }
+const VERHALEN = [
+  [/highest tree/i,      'De hoogste boom van Noord-Holland! 🏆'],
+  [/planted around 1865/i,'Geplant rond 1865: al ruim 160 jaar oud. 🎂'],
+  [/dead tree/i,         'Een dode boom: een hotel voor insecten, schimmels en spechten. 🐞'],
+  [/planted in 1895/i,   'De oudste boom van het bos, geplant in 1895. 👑']
+];
+function verhaal(p) {
+  const tekst = p.note || p.description || '';
+  for (const [re, nl] of VERHALEN) if (re.test(tekst)) return nl;
+  if (/Sequoiadendron/.test(p.species || '')) return 'Een mammoetboom. In Amerika worden ze meer dan 80 meter hoog! 🌲';
+  return tekst;   // al Nederlands (bv. de verdwenen rotonde) of leeg
+}
 
-map.on('load', async () => {
-  const data = await (await fetch('bomen.geojson')).json();
+function maakBomen(data) {
+  const punten = [], kronen = [], stammen = [];
+  for (const f of data.features) {
+    if (f.geometry.type !== 'Point') continue;
+    const p = f.properties, c = f.geometry.coordinates, h0 = hash(p['@id']);
+    const naald = p.leaf_type === 'needleleaved';
+    const bijzonder = !!(p.denotation === 'landmark' || p.tourism === 'attraction' || (/highest|1865|1895/.test(p.note||p.description||'')));
+    const hoogteBekend = p.height && !isNaN(+p.height);
+    const hoogte = hoogteBekend ? +p.height : (naald ? 14 : 8) + (h0 % 10);
+    const straal = naald ? 2.2 + (h0 % 8)/10 : 2.8 + (h0 % 20)/10;
+    const kleur = bijzonder ? '#ffc83d' : naald ? '#00695c' : p.leaf_type ? '#43a047' : '#9ccc65';
+    const naam = p['species:nl'] || p.species || p.genus || (naald ? 'Naaldboom' : p.leaf_type ? 'Loofboom' : 'Boom');
+    const props = {
+      id: p['@id'], naam, kleur, hoogte, straal, naald, bijzonder,
+      soort: p.species || '', schatting: !hoogteBekend,
+      omtrek: p.circumference || '', verhaal: verhaal(p), lon: c[0], lat: c[1]
+    };
+    punten.push({ type:'Feature', properties:props, geometry:{ type:'Point', coordinates:c } });
+    const stamH = hoogte * 0.45;
+    stammen.push({ type:'Feature', properties:{ ...props, basis:0, top:stamH },
+      geometry:{ type:'Polygon', coordinates: zeshoek(c, 0.45) } });
+    kronen.push({ type:'Feature', properties:{ ...props, basis:stamH*0.9, top:hoogte },
+      geometry:{ type:'Polygon', coordinates: zeshoek(c, straal) } });
+  }
+  const fc = features => ({ type:'FeatureCollection', features });
+  return { punten: fc(punten), kronen: fc(kronen), stammen: fc(stammen) };
+}
 
-  const trees = {
-    type: 'FeatureCollection',
-    features: data.features
-      .filter(f => f.geometry.type === 'Point')
-      .map(f => ({
-        type: 'Feature',
-        properties: f.properties,
-        geometry: { type: 'Polygon', coordinates: hexagon(f.geometry.coordinates) }
-      }))
-  };
-
-  map.addSource('bomen', { type: 'geojson', data: trees });
-  map.addLayer({
-    id: 'bomen',
-    type: 'fill-extrusion',
-    source: 'bomen',
-    paint: {
-      'fill-extrusion-color': '#2e7d32',
-      'fill-extrusion-height': ['to-number', ['get', 'height'], 10],
-      'fill-extrusion-opacity': 0.9
-    }
-  });
-
-  map.on('click', 'bomen', e => {
-    const p = e.features[0].properties;
-    const html = `<b>${p.species || p['species:nl'] || p.genus || 'Boom'}</b><br>` +
-      (p.height ? `Hoogte: ${p.height} m<br>` : '') +
-      (p.start_date ? `Geplant: ${p.start_date}` : '');
-    new maplibregl.Popup().setLngLat(e.lngLat).setHTML(html).addTo(map);
-  });
-  map.on('mouseenter', 'bomen', () => map.getCanvas().style.cursor = 'pointer');
-  map.on('mouseleave', 'bomen', () => map.getCanvas().style.cursor = '');
+/* ---------- kaart ---------- */
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/liberty',
+  center: [4.835, 52.319], zoom: 12, pitch: 20, bearing: -10, maxZoom: 20.5
 });
+map.addControl(new maplibregl.NavigationControl());
+map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }));
+
+let bomen;
+map.on('load', async () => {
+  const data = await (await fetch('bomen.export.geojson')).json();
+  bomen = maakBomen(data);
+  map.addSource('punten', { type:'geojson', data: bomen.punten });
+  map.addSource('kronen', { type:'geojson', data: bomen.kronen });
+  map.addSource('stammen', { type:'geojson', data: bomen.stammen });
+
+  // niveau 1: landschap, gloed van bomen
+  map.addLayer({ id:'gloed', type:'heatmap', source:'punten', maxzoom:15,
+    paint:{
+      'heatmap-radius':['interpolate',['linear'],['zoom'],10,12,14,30],
+      'heatmap-intensity':['interpolate',['linear'],['zoom'],10,0.8,14,1.6],
+      'heatmap-opacity':['interpolate',['linear'],['zoom'],13,0.9,15,0],
+      'heatmap-color':['interpolate',['linear'],['heatmap-density'],
+        0,'rgba(255,200,61,0)',0.3,'rgba(156,204,101,.6)',0.7,'rgba(67,160,71,.85)',1,'rgba(27,94,32,.95)']
+    }});
+  // niveau 2: puntjes
+  map.addLayer({ id:'stippen', type:'circle', source:'punten',
+    paint:{
+      'circle-color':['get','kleur'],
+      'circle-radius':['interpolate',['linear'],['zoom'],13,2,16,5,18,8],
+      'circle-stroke-color':'#fff', 'circle-stroke-width':1,
+      'circle-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,17,0.9,18,0]
+    }});
+  // niveau 3+: 3D-bomen met stam en kroon
+  map.addLayer({ id:'stam', type:'fill-extrusion', source:'stammen', minzoom:15,
+    paint:{ 'fill-extrusion-color':'#8d6e63', 'fill-extrusion-base':['get','basis'], 'fill-extrusion-height':['get','top'] }});
+  map.addLayer({ id:'kroon', type:'fill-extrusion', source:'kronen', minzoom:15,
+    paint:{ 'fill-extrusion-color':['get','kleur'], 'fill-extrusion-base':['get','basis'],
+            'fill-extrusion-height':['get','top'], 'fill-extrusion-opacity':0.92 }});
+
+  map.on('click', e => {
+    const f = map.queryRenderedFeatures(e.point, { layers:['kroon','stam','stippen'] })[0];
+    if (f) toonBoom(f.properties, e.lngLat);
+  });
+  for (const l of ['kroon','stam','stippen']) {
+    map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', l, () => map.getCanvas().style.cursor = '');
+  }
+  updateNiveau();
+});
+
+function toonBoom(p, lngLat) {
+  const html = `<h3>${p.bijzonder ? '⭐ ' : ''}${p.naam}</h3>` +
+    (p.soort && p.soort !== p.naam ? `<p><i>${p.soort}</i></p>` : '') +
+    `<p>📏 Hoogte: ${p.schatting ? 'ongeveer ' : ''}${Math.round(p.hoogte)} m</p>` +
+    (p.omtrek ? `<p>🪢 Stamomtrek: ${p.omtrek} m</p>` : '') +
+    (p.verhaal ? `<p>${p.verhaal}</p>` : '') +
+    `<button onclick="openMicroscoop(${p.naald})">🔬 Onder de microscoop</button>`;
+  new maplibregl.Popup({ offset: 12 }).setLngLat(lngLat).setHTML(html).addTo(map);
+}
+
+/* ---------- niveau-indicator en snelknoppen ---------- */
+let huidig;
+function updateNiveau() {
+  const n = niveauBijZoom(map.getZoom());
+  if (n === huidig) return;
+  huidig = n;
+  document.getElementById('niveau-naam').textContent = n.naam;
+  document.getElementById('niveau-tekst').textContent = n.tekst;
+  document.querySelectorAll('#knoppen button').forEach(b => b.classList.toggle('actief', b.dataset.niveau === n.id));
+}
+map.on('zoom', updateNiveau);
+
+document.querySelectorAll('#knoppen button').forEach(b => b.addEventListener('click', () => {
+  const n = NIVEAUS.find(x => x.id === b.dataset.niveau);
+  if (n.id === 'detail' || n.id === 'micro') {
+    // vlieg naar de oudste boom, die is het mooiste om te bekijken
+    const ster = bomen.punten.features.find(f => f.properties.bijzonder) || bomen.punten.features[0];
+    map.flyTo({ center:[ster.properties.lon, ster.properties.lat], zoom:n.zoom, pitch:65, bearing:-30, duration:3500 });
+    if (n.id === 'micro') map.once('moveend', () => openMicroscoop(ster.properties.naald));
+  } else {
+    map.flyTo({ center:[4.835, 52.319], zoom:n.zoom, pitch: n.id==='bomen' ? 60 : 20, bearing:-10, duration:3000 });
+  }
+}));
+
+/* ---------- microscoop: van blad tot cel ---------- */
+const svg = document.getElementById('mic-svg'), slider = document.getElementById('mic-slider');
+function bouwMicroscoop(naald) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (naam, a, ouder = svg) => { const e = document.createElementNS(NS, naam); for (const k in a) e.setAttribute(k, a[k]); ouder.appendChild(e); return e; };
+  svg.innerHTML = '';
+  // laag 1: het blad of de naald (1x)
+  const l1 = el('g', { class:'laag', id:'l1' });
+  if (naald) {
+    for (let i = -6; i <= 6; i++) el('line', { x1:0, y1:0, x2:i*16, y2:-125, stroke:'#00695c', 'stroke-width':6, 'stroke-linecap':'round' }, l1);
+  } else {
+    el('path', { d:'M0 120 C-110 40 -90 -80 0 -125 C90 -80 110 40 0 120Z', fill:'#43a047' }, l1);
+    el('line', { x1:0, y1:120, x2:0, y2:-110, stroke:'#2e7d32', 'stroke-width':5 }, l1);
+    for (let y = -80; y < 90; y += 30) { el('line', { x1:0, y1:y+25, x2:-60, y2:y, stroke:'#2e7d32', 'stroke-width':3 }, l1); el('line', { x1:0, y1:y+25, x2:60, y2:y, stroke:'#2e7d32', 'stroke-width':3 }, l1); }
+  }
+  // laag 2: de cellen (100x)
+  const l2 = el('g', { class:'laag', id:'l2' });
+  for (let r = -4; r <= 4; r++) for (let k = -4; k <= 4; k++) {
+    const x = k*36 + (r%2 ? 18 : 0), y = r*32;
+    el('rect', { x:x-15, y:y-14, width:30, height:28, rx:9, fill:'#a5d6a7', stroke:'#2e7d32', 'stroke-width':2 }, l2);
+  }
+  // laag 3: bladgroenkorrels en huidmondje (400x)
+  const l3 = el('g', { class:'laag', id:'l3' });
+  el('ellipse', { cx:0, cy:0, rx:120, ry:110, fill:'#c8e6c9', stroke:'#2e7d32', 'stroke-width':6 }, l3);
+  for (let i = 0; i < 26; i++) { const h = hash('korrel' + i);
+    el('ellipse', { cx:-90 + (h%180), cy:-80 + ((h>>8)%160), rx:14, ry:8, transform:`rotate(${h%180} 0 0)`, fill:'#2e7d32' }, l3); }
+  el('ellipse', { cx:0, cy:0, rx:40, ry:24, fill:'#fff59d', stroke:'#f9a825', 'stroke-width':4 }, l3);
+  el('ellipse', { cx:0, cy:0, rx:16, ry:4, fill:'#33691e' }, l3);
+}
+const MIC_STAPPEN = [
+  [0,   'l1', '1×',    'Zo zie je het blad met je eigen ogen.'],
+  [40,  'l2', '100×',  'Onder de microscoop: het blad blijkt vol kleine kamertjes te zitten, de cellen.'],
+  [75,  'l3', '400×',  'In elke cel zitten groene korreltjes: bladgroenkorrels. Ze maken van zonlicht suiker. Het gele mondje is een huidmondje: zo ademt de boom.']
+];
+function updateMic() {
+  const v = +slider.value;
+  let stap = MIC_STAPPEN[0];
+  for (const s of MIC_STAPPEN) if (v >= s[0]) stap = s;
+  for (const s of MIC_STAPPEN) document.getElementById(s[1]).style.opacity = s[1] === stap[1] ? 1 : 0;
+  const x = Math.round(Math.pow(400, v/100));
+  document.getElementById('mic-x').textContent = x + '×';
+  document.getElementById('mic-tekst').textContent = stap[3];
+  svg.style.transform = `scale(${1 + (v - stap[0]) / 160})`;
+}
+function openMicroscoop(naald) {
+  bouwMicroscoop(!!naald);
+  slider.value = 0; updateMic();
+  document.getElementById('mic-titel').textContent = naald ? '🔬 Een naald van een naaldboom' : '🔬 Een blad van een loofboom';
+  document.getElementById('microscoop').classList.add('aan');
+}
+slider.addEventListener('input', updateMic);
+document.getElementById('mic-sluit').addEventListener('click', () => document.getElementById('microscoop').classList.remove('aan'));
 </script>
 </body>
 </html>
