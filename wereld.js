@@ -11,31 +11,6 @@
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   const ORIGIN = { lon: 4.835, lat: 52.319 };
   const M_LAT = 111320, M_LON = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
-  const BOSWINKEL = { lon: 4.854973, lat: 52.327431, draai: 0.35 };   // plek: visitamstelveen.nl; afmetingen en richting zijn geschat
-  let moment = { s: null, zon: null }, bomenLijst = [];
-  const KL = () => moment.s ? { gras: moment.s.gras, hout: moment.s.hout, water: moment.s.water } : { gras: '#b6de7a', hout: '#86bb55', water: '#2f93a3' };
-  const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  const patronen = {};
-  function patroon(basis, soort) {       // tegelbare textuur (grassprietjes of bladeren) in de kleur van het seizoen
-    const [r, g, b] = hexRgb(basis).map(v => Math.round(v / 6) * 6), naam = soort + '-' + r + '-' + g + '-' + b;
-    if (patronen[naam] || map.hasImage(naam)) return naam;
-    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-    x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, 64, 64);
-    const lijnen = soort === 'bos' ? 70 : 110;
-    for (let i = 0; i < lijnen; i++) {
-      const px = rnd(i, 1) * 64, py = rnd(i, 2) * 64, licht = rnd(i, 3) < 0.5, f = licht ? 1.16 : 0.84, len = soort === 'bos' ? 3 + rnd(i, 4) * 3 : 3 + rnd(i, 4) * 6, dx = (rnd(i, 5) - 0.5) * 3;
-      x.strokeStyle = `rgba(${Math.min(255, r * f) | 0},${Math.min(255, g * f) | 0},${Math.min(255, b * f) | 0},0.7)`; x.lineWidth = soort === 'bos' ? 2.2 : 1.1; x.lineCap = 'round';
-      for (const ox of [-64, 0, 64]) for (const oy of [-64, 0, 64]) { x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + dx, py + oy - len); x.stroke(); }
-    }
-    map.addImage(naam, x.getImageData(0, 0, 64, 64), { pixelRatio: 2 }); patronen[naam] = 1; return naam;
-  }
-  function zetKaartKleuren() {            // seizoenskleuren op de platte kaart
-    try { opmaak(); } catch (e) { /* stijl nog niet klaar */ }
-    const K = KL();
-    if (map.getLayer('hout-grond')) { map.setPaintProperty('hout-grond', 'fill-pattern', patroon(K.hout, 'bos')); }
-    if (map.getLayer('water-vlak')) map.setPaintProperty('water-vlak', 'fill-color', K.water);
-    if (map.getLayer('water-lijn')) map.setPaintProperty('water-lijn', 'line-color', K.water);
-  }
   const naarMeters = (lon, lat) => [(lon - ORIGIN.lon) * M_LON, (lat - ORIGIN.lat) * M_LAT];
   const rnd = (h, k) => (Math.imul(h ^ Math.imul(k + 1, 0x9e3779b1), 0x85ebca6b) >>> 0) % 10000 / 10000;
 
@@ -48,11 +23,10 @@
 
   const DEM_TEGELS = window.DEM_TEGELS || ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
   const OVERDRIJVING = [3, 6, 1, 0];        // 0 = hoogteverschil uit
-  const eigenLaag = id => EIGEN.has(id) || /^(pad|water|hout)-/.test(id);
-  const EIGEN = new Set(['heuvelschaduw', 'bosgrens-vlak', 'bosgrens-lijn', 'water-vlak', 'water-lijn', 'water-rand', 'ring-gebouwen', 'gloed', 'stippen']);
+  const EIGEN = new Set(['heuvelschaduw', 'bosgrens-vlak', 'bosgrens-lijn', 'water-vlak', 'water-lijn', 'water-rand', 'pad-rand', 'pad', 'ring-gebouwen', 'gloed', 'stippen']);
 
   let ruw = null;                           // alles uit OpenStreetMap, nog niet bijgesneden
-  let wereld = { paden: [], rijen: [], banken: [], eenden: [], water: [], mensen: [], lelies: [] };
+  let wereld = { paden: [], rijen: [], banken: [], eenden: [], water: [], mensen: [] };
   let sc = null;                            // three.js
   let grensBekend = false, gebouwdMetGrens = false;
   let masker = { grens: null, buffer: null, hout: null, water: null, pad: null };
@@ -140,7 +114,7 @@
           for (const b of buiten) w.water.push(maakVlak([b, ...binnen.filter(h => inRingen(h[0][0], h[0][1], [b]))]));
         }
       } else if (t.waterway && geo) w.waterlijnen.push(geo);
-      else if (t.highway && geo) w.paden.push({ geo, soort: t.highway === 'cycleway' ? 'fiets' : /^(track|bridleway|service|living_street)$/.test(t.highway) ? 'zand' : 'pad' });
+      else if (t.highway && geo) w.paden.push(geo);
       else if (t.natural === 'tree_row' && geo) w.rijen.push(geo);
     }
     return w;
@@ -183,122 +157,38 @@
     const h = map.queryTerrainElevation([lon, lat]);
     return h == null || !isFinite(h) ? 0 : h;
   }
-  let hoogteStand = 0;
   function zetHoogte(stand) {
-    hoogteStand = stand;
     overdrijving = OVERDRIJVING[stand];
     if (overdrijving > 0) map.setTerrain({ source: 'dem', exaggeration: overdrijving }); else map.setTerrain(null);
     const knop = document.getElementById('hoogte-knop');
     if (knop) knop.textContent = overdrijving > 0 ? '⛰️ Hoogte: ' + overdrijving + '×' : '⛰️ Hoogte: uit';
     map.once('idle', verversHoogtes);
   }
-  function voegDemToe(tegels, bronTekst) {
-    const bron = { type: 'raster-dem', tiles: tegels, tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: bronTekst };
+  function startHoogte() {
+    const bron = { type: 'raster-dem', tiles: DEM_TEGELS, tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: 'Hoogte: Terrain Tiles (Mapzen, AWS)' };
     map.addSource('dem', bron); map.addSource('dem-schaduw', bron);
     map.addLayer({ id: 'heuvelschaduw', type: 'hillshade', source: 'dem-schaduw', minzoom: 11,
-      paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': '#3b4a2a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5d7a3a' } }, map.getLayer('gloed') ? 'gloed' : undefined);
-  }
-  function startHoogte() {
-    voegDemToe(DEM_TEGELS, 'Hoogte: Terrain Tiles (Mapzen, AWS)');
+      paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#3b4a2a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5d7a3a' } }, map.getLayer('gloed') ? 'gloed' : undefined);
+    let stand = 0;
     const knop = document.getElementById('hoogte-knop');
-    if (knop) knop.addEventListener('click', () => zetHoogte((hoogteStand + 1) % OVERDRIJVING.length));
+    if (knop) knop.addEventListener('click', () => { stand = (stand + 1) % OVERDRIJVING.length; zetHoogte(stand); });
     zetHoogte(0);
     let t; map.on('sourcedata', e => { if (e.sourceId === 'dem' && e.isSourceLoaded) { clearTimeout(t); t = setTimeout(verversHoogtes, 250); } });
-    laadAhn().then(ok => { if (ok) wisselNaarAhn(); }).catch(e => console.warn('AHN niet beschikbaar, grove hoogtekaart blijft:', e));
-  }
-
-  /* ---------- AHN: de nauwkeurige hoogtemetingen van Nederland (Rijkswaterstaat, CC0) ----------
-     De grove wereldkaart ziet kleine heuvels niet. Hier halen we de hoogtes van het Bos op (rond 7 m per punt)
-     en maken er zelf kaarttegels van. Lukt dat niet, dan blijft de grove kaart gewoon werken. */
-  const AHN_RES = 7;
-  let ahn = null;                           // { minX, maxY, b, h, data: Float32Array }
-  function naarRD(lon, lat) {               // lengte/breedte naar Rijksdriehoek-coördinaten (benadering, < 1 m afwijking)
-    const dp = 0.36 * (lat - 52.15517440), dl = 0.36 * (lon - 5.38720621);
-    const x = 155000 + 190094.945 * dl - 11832.228 * dp * dl - 114.221 * dp * dp * dl - 32.391 * dl ** 3 - 0.705 * dp - 2.340 * dp ** 3 * dl - 0.608 * dp * dl ** 3 + 0.148 * dp * dp * dl ** 3;
-    const y = 463000 + 309056.544 * dp + 3638.893 * dl * dl + 73.077 * dp * dp - 157.984 * dp * dl * dl + 59.788 * dp ** 3 + 0.433 * dl - 6.439 * dp * dp * dl * dl - 0.032 * dp * dl + 0.092 * dl ** 4 - 0.054 * dp * dl ** 4;
-    return [x, y];
-  }
-  function leesTiff(buf) {                  // een gewone (niet-gecomprimeerde) GeoTIFF met kommagetallen
-    const dv = new DataView(buf), le = dv.getUint16(0) === 0x4949;
-    if (!le || dv.getUint16(2, le) !== 42) throw new Error('geen bruikbare TIFF');
-    let pos = dv.getUint32(4, le); const n = dv.getUint16(pos, le), tags = {};
-    for (let i = 0; i < n; i++) {
-      const e = pos + 2 + i * 12, tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), cnt = dv.getUint32(e + 4, le);
-      const size = { 1: 1, 3: 2, 4: 4 }[type] || 8, off = size * cnt <= 4 ? e + 8 : dv.getUint32(e + 8, le), v = [];
-      for (let k = 0; k < Math.min(cnt, 100000); k++) v.push(type === 3 ? dv.getUint16(off + k * 2, le) : type === 4 ? dv.getUint32(off + k * 4, le) : type === 1 ? dv.getUint8(off + k) : 0);
-      tags[tag] = v;
-    }
-    const b = tags[256][0], h = tags[257][0];
-    if ((tags[259] || [1])[0] !== 1 || tags[322] || (tags[258] || [32])[0] !== 32 || (tags[339] || [3])[0] !== 3) throw new Error('TIFF-soort niet ondersteund');
-    const data = new Float32Array(b * h), rijenPerStrook = (tags[278] || [h])[0];
-    tags[273].forEach((o, i) => { const rij0 = i * rijenPerStrook, aantal = Math.min(rijenPerStrook, h - rij0) * b; data.set(new Float32Array(buf.slice(o, o + aantal * 4)), rij0 * b); });
-    // gaten (geen meting) opvullen met de dichtstbijzijnde waarde in dezelfde rij
-    for (let r = 0; r < h; r++) { let laatste = NaN; for (let c = 0; c < b; c++) { const i = r * b + c, v = data[i]; if (!(v > -100 && v < 1000)) data[i] = laatste; else laatste = v; } laatste = NaN; for (let c = b - 1; c >= 0; c--) { const i = r * b + c; if (isNaN(data[i])) data[i] = laatste; else laatste = data[i]; } }
-    for (let i = 0; i < data.length; i++) if (isNaN(data[i])) data[i] = 0;
-    return { b, h, data };
-  }
-  async function laadAhn() {
-    const hoeken = [[BB.w, BB.z], [BB.o, BB.z], [BB.w, BB.n], [BB.o, BB.n]].map(p => naarRD(p[0], p[1]));
-    const minX = Math.floor(Math.min(...hoeken.map(p => p[0]))), maxX = Math.ceil(Math.max(...hoeken.map(p => p[0])));
-    const minY = Math.floor(Math.min(...hoeken.map(p => p[1]))), maxY = Math.ceil(Math.max(...hoeken.map(p => p[1])));
-    const b = Math.round((maxX - minX) / AHN_RES), h = Math.round((maxY - minY) / AHN_RES);
-    const sleutel = 'ahn-v1-' + b + 'x' + h;
-    let buf = await cache.get(sleutel, 90 * DAG);
-    if (!buf) {
-      const url = 'https://service.pdok.nl/rws/ahn/wcs/v1_0?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=dtm_05m&FORMAT=image/tiff' +
-        `&SUBSET=x(${minX},${maxX})&SUBSET=y(${minY},${maxY})&SCALESIZE=x(${b}),y(${h})`;
-      const r = await fetch(url);
-      if (!r.ok) throw new Error('AHN: HTTP ' + r.status);
-      buf = await r.arrayBuffer();
-    }
-    const t = leesTiff(buf);                // klopt het bestand niet, dan gooit dit een fout en blijft de grove kaart
-    cache.set(sleutel, buf);
-    ahn = { minX, maxY, b: t.b, h: t.h, data: t.data, res: (maxX - minX) / t.b };
-    return true;
-  }
-  function ahnHoogte(lon, lat) {            // bilineair tussen vier punten
-    const [x, y] = naarRD(lon, lat);
-    const fx = Math.max(0, Math.min(ahn.b - 1.001, (x - ahn.minX) / ahn.res - 0.5)), fy = Math.max(0, Math.min(ahn.h - 1.001, (ahn.maxY - y) / ahn.res - 0.5));
-    const x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0, d = ahn.data, i = y0 * ahn.b + x0;
-    return (d[i] * (1 - tx) + d[i + 1] * tx) * (1 - ty) + (d[i + ahn.b] * (1 - tx) + d[i + ahn.b + 1] * tx) * ty;
-  }
-  function wisselNaarAhn() {
-    maplibregl.addProtocol('ahn', async (params) => {     // maakt een tegel in hetzelfde formaat als de grove kaart
-      const [z, tx, ty] = params.url.replace('ahn://', '').split('/').map(Number), n = 2 ** z, S = 256;
-      const lons = new Float64Array(S), lats = new Float64Array(S);
-      for (let i = 0; i < S; i++) { lons[i] = (tx + (i + 0.5) / S) / n * 360 - 180; lats[i] = Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + (i + 0.5) / S) / n))) * 180 / Math.PI; }
-      const c = document.createElement('canvas'); c.width = c.height = S;
-      const ctx = c.getContext('2d'), im = ctx.createImageData(S, S);
-      for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
-        const v = ahnHoogte(lons[px], lats[py]) + 32768, i = (py * S + px) * 4;
-        im.data[i] = Math.floor(v / 256); im.data[i + 1] = Math.floor(v % 256); im.data[i + 2] = Math.floor((v - Math.floor(v)) * 256); im.data[i + 3] = 255;
-      }
-      ctx.putImageData(im, 0, 0);
-      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-      return { data: await blob.arrayBuffer() };
-    });
-    const stand = hoogteStand;
-    map.setTerrain(null);
-    if (map.getLayer('heuvelschaduw')) map.removeLayer('heuvelschaduw');
-    map.removeSource('dem'); map.removeSource('dem-schaduw');
-    voegDemToe(['ahn://{z}/{x}/{y}'], 'Hoogte: AHN (Rijkswaterstaat)');
-    zetHoogte(stand);
-    document.body.classList.add('ahn');
   }
   function verversHoogtes() { vulBankenEnEenden(); updateWoud(); }
 
   /* ---------- opmaak van de basiskaart: speelgoed-look, geen letters ---------- */
   function opmaak() {
     for (const l of map.getStyle().layers) {
-      const id = l.id, K = KL();
-      if (eigenLaag(id)) continue;
+      const id = l.id;
+      if (EIGEN.has(id)) continue;
       try {
         if (l.type === 'symbol') { map.setLayoutProperty(id, 'visibility', 'none'); continue; }
         if (/building/.test(id)) { map.setLayoutProperty(id, 'visibility', 'none'); continue; }   // we tekenen zelf gebouwen, alleen vlak bij het bos
-        if (l.type === 'background') map.setPaintProperty(id, 'background-pattern', patroon(K.gras, 'gras'));
-        else if (l.type === 'fill' && /water/.test(id)) map.setPaintProperty(id, 'fill-color', K.water);
-        else if (l.type === 'fill' && /(wood|forest)/.test(id)) map.setPaintProperty(id, 'fill-color', K.hout);
-        else if (l.type === 'fill' && /(park|grass|meadow|garden|pitch|recreation|landcover|landuse)/.test(id)) map.setPaintProperty(id, 'fill-color', K.gras);
+        if (l.type === 'background') map.setPaintProperty(id, 'background-color', '#a9d36e');
+        else if (l.type === 'fill' && /water/.test(id)) map.setPaintProperty(id, 'fill-color', '#3e9c9a');
+        else if (l.type === 'fill' && /(wood|forest)/.test(id)) map.setPaintProperty(id, 'fill-color', '#98c85e');
+        else if (l.type === 'fill' && /(park|grass|meadow|garden|pitch|recreation|landcover|landuse)/.test(id)) map.setPaintProperty(id, 'fill-color', '#a9d36e');
       } catch (e) { /* laag heeft een eigen stijl, laat staan */ }
     }
     const vec = Object.entries(map.getStyle().sources).find(([, s]) => s.type === 'vector');
@@ -307,7 +197,7 @@
 
   /* ---------- alles buiten het bos afdekken, gebouwen blijven binnen 100 m ---------- */
   function eersteEigenLaag() {
-    const l = map.getStyle().layers.find(x => eigenLaag(x.id) || EIGEN.has(x.id) || x.id === 'wereld-3d');
+    const l = map.getStyle().layers.find(x => EIGEN.has(x.id) || x.id === 'wereld-3d');
     return l ? l.id : undefined;
   }
   function maakBuitenMasker(sets) {
@@ -362,29 +252,14 @@
     if (map.getSource(id)) map.getSource(id).setData(data); else map.addSource(id, { type: 'geojson', data });
   }
   function maakLagen() {
-    if (map.getLayer('pad-pad')) return;
+    if (map.getLayer('pad')) return;
     const voor = map.getLayer('gloed') ? 'gloed' : undefined;
     const breed = (z14, z20) => ['interpolate', ['exponential', 2], ['zoom'], 14, z14, 20, z20];
-    // bosgrond: iets donkerder, mosgroen, onder de bomen
-    map.addLayer({ id: 'hout-grond', type: 'fill', source: 'wereld-hout', minzoom: 12, paint: { 'fill-pattern': patroon(KL().hout, 'bos'), 'fill-opacity': 0.92 } }, voor);
-    // water: diep midden, lichte ondiepe rand, zandkant
-    map.addLayer({ id: 'water-vlak', type: 'fill', source: 'wereld-water', minzoom: 12, paint: { 'fill-color': '#2f93a3' } }, voor);
-    map.addLayer({ id: 'water-lijn', type: 'line', source: 'wereld-waterlijn', minzoom: 13, layout: { 'line-cap': 'round' }, paint: { 'line-color': '#2f93a3', 'line-width': breed(0.8, 36) } }, voor);
-    map.addLayer({ id: 'water-ondiep', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#8fe0d0', 'line-opacity': 0.75, 'line-width': breed(1.5, 70), 'line-blur': breed(1, 40) } }, voor);
-    map.addLayer({ id: 'water-rand', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#e6d3a0', 'line-width': breed(0.5, 14) } }, voor);
-    // paden per soort: fietspad (rood asfalt met stippellijn), wandelpad (zand), onverhard (grind)
-    const SOORTEN = { fiets: ['#c98a6c', '#e8a98c', 0.75], pad: ['#c3a574', '#f0ddb2', 0.8], zand: ['#b79c70', '#e0d2ac', 1.0] };
-    for (const [s, [rand, vul, f]] of Object.entries(SOORTEN)) {
-      const filter = ['==', ['get', 'soort'], s];
-      map.addLayer({ id: 'pad-rand-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rand, 'line-width': breed(1.1 * f, 52 * f) } }, voor);
-      map.addLayer({ id: 'pad-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': vul, 'line-width': breed(0.8 * f, 40 * f) } }, voor);
-    }
-    for (const [s, kl] of [['pad', ['#8c7048', '#fff3cf']], ['zand', ['#7d6642', '#f3e6bd']], ['fiets', ['#8a4f3b', '#f4b79c']]]) {
-      const filter = ['==', ['get', 'soort'], s];
-      map.addLayer({ id: 'pad-korrel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[0], 'line-opacity': 0.5, 'line-dasharray': [0.05, 1.4], 'line-width': breed(0.3, 11), 'line-translate': [1, -1] } }, voor);
-      map.addLayer({ id: 'pad-glans-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[1], 'line-opacity': 0.55, 'line-dasharray': [0.05, 2.1], 'line-width': breed(0.25, 9), 'line-translate': [-2, 1] } }, voor);
-    }
-    map.addLayer({ id: 'pad-midden', type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], 'fiets'], minzoom: 15.5, paint: { 'line-color': '#fff6e8', 'line-opacity': 0.85, 'line-dasharray': [3, 3], 'line-width': breed(0.1, 3.5) } }, voor);
+    map.addLayer({ id: 'water-vlak', type: 'fill', source: 'wereld-water', minzoom: 12, paint: { 'fill-color': '#3e9c9a' } }, voor);
+    map.addLayer({ id: 'water-lijn', type: 'line', source: 'wereld-waterlijn', minzoom: 13, layout: { 'line-cap': 'round' }, paint: { 'line-color': '#3e9c9a', 'line-width': breed(0.8, 36) } }, voor);
+    map.addLayer({ id: 'water-rand', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#a8743f', 'line-width': breed(0.3, 9) } }, voor);
+    map.addLayer({ id: 'pad-rand', type: 'line', source: 'wereld-paden', minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b89c70', 'line-width': breed(1.1, 52) } }, voor);
+    map.addLayer({ id: 'pad', type: 'line', source: 'wereld-paden', minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ecd9b0', 'line-width': breed(0.8, 40) } }, voor);
   }
 
   function schinkelRingen() {               // de stukken van het Schinkelbos (lijst van ringen-sets)
@@ -430,27 +305,23 @@
     }
 
     const water = w.water.filter(v => v.ringen[0].some(p => inBosGrens(p[0], p[1])));
-    const padenSoort = [];
-    for (const pd of w.paden) for (const l of knip(pd.geo)) padenSoort.push({ l, soort: pd.soort });
-    const paden = padenSoort.map(pd => pd.l);
+    const paden = [].concat(...w.paden.map(knip));
     const waterlijnen = [].concat(...w.waterlijnen.map(knip));
     zetBron('wereld-water', water.map(v => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: v.ringen } })));
     zetBron('wereld-waterlijn', waterlijnen.map(l => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } })));
-    zetBron('wereld-paden', padenSoort.map(pd => ({ type: 'Feature', properties: { soort: pd.soort }, geometry: { type: 'LineString', coordinates: pd.l } })));
-    const hout = w.bos.filter(v => v.ringen[0].some(pt => inBosGrens(pt[0], pt[1])));
-    zetBron('wereld-hout', hout.map(v => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: v.ringen } })));
+    zetBron('wereld-paden', paden.map(l => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } })));
     maakLagen();
     masker.pad = maakMasker(paden.map(l => [l]), { lijn: true, lijnBreedteM: 6 });
 
     // paden in meters: voor bankjes en wandelaars
     const segmenten = [], routes = [];
-    for (const { l, soort } of padenSoort) {
+    for (const l of paden) {
       const pts = l.map(p => naarMeters(p[0], p[1])), cum = [0];
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i]; segmenten.push([a[0], a[1], b[0], b[1]]);
         cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
       }
-      if (cum[cum.length - 1] > 80) routes.push({ pts, cum, len: cum[cum.length - 1], soort });
+      if (cum[cum.length - 1] > 80) routes.push({ pts, cum, len: cum[cum.length - 1] });
     }
 
     // bankjes: kijk naar het dichtstbijzijnde pad
@@ -489,22 +360,6 @@
       }
     });
 
-    // waterlelies op rustig water
-    const lelies = [];
-    water.forEach((v, i) => {
-      const opp = oppervlak(v.ringen[0]);
-      if (opp < 700 || lelies.length >= MAX_LELIES) return;
-      const aantal = Math.min(26, Math.floor(opp / 900) + 2), [w0, s0, e0, n0] = v.bbox;
-      for (let k = 0, gelukt = 0; k < 120 && gelukt < aantal; k++) {
-        const lon = w0 + rnd(i * 131 + k, 93) * (e0 - w0), lat = s0 + rnd(i * 131 + k, 95) * (n0 - s0), m = 4 / M_LAT, mm = 4 / M_LON;
-        if (![[0, 0], [mm, 0], [-mm, 0], [0, m], [0, -m]].every(([dx, dy]) => inRingen(lon + dx, lat + dy, v.ringen))) continue;
-        if (!inBosGrens(lon, lat)) continue;
-        const [x, y] = naarMeters(lon, lat);
-        lelies.push({ x, y, lon, lat, s: 1.1 + rnd(i * 131 + k, 97) * 1.4, rot: rnd(i * 131 + k, 99) * 6.28, bloem: rnd(i * 131 + k, 101) < 0.45 });
-        gelukt++;
-      }
-    });
-
     // bomenrijen langs lanen
     const rijen = [];
     for (const l of w.rijen.map(knip).flat()) {
@@ -516,37 +371,11 @@
       }
     }
 
-    // wandelaars en fietsers: iedereen anders (leeftijd, lengte, huid, haar, kleding, hoed, rugzak), soms samen op pad
-    const mensen = [];
-    const maakMens = (r, pos, snelheid, fiets, kind, h) => {
-      const oud = !kind && rnd(h, 71) < 0.14, bouw = 0.9 + rnd(h, 72) * 0.25;
-      const schaal = kind ? 0.6 + rnd(h, 73) * 0.12 : oud ? 0.92 + rnd(h, 73) * 0.08 : 0.94 + rnd(h, 73) * 0.14;
-      return {
-        route: r, pos, snelheid, fiets, kind, oud, tempo: 0.8 + rnd(h, 74) * 0.5,
-        sx: schaal * (fiets ? 1 : bouw), sz: schaal,
-        huid: kies(HUID, h, 75), haar: oud ? (rnd(h, 76) < 0.8 ? kies([0x9a9a9a, 0xe9e9e9], h, 77) : kies(HAAR, h, 77)) : kies(HAAR, h, 77),
-        shirt: kies(SHIRT, h, 78), broek: kies(BROEK, h, 79), frame: kies(FRAME, h, 80),
-        hoed: rnd(h, 81) < (fiets ? 0.7 : 0.3) ? kies(HOED, h, 82) : null,
-        rugzak: !kind && rnd(h, 83) < 0.3 ? kies(HOED.concat(BROEK), h, 84) : null
-      };
-    };
-    let nw = 0, nr = 0, teller = 0;
-    for (const r of routes.sort((a, b) => b.len - a.len).slice(0, 300)) {
-      const kans = r.soort === 'fiets' ? 0.75 : r.soort === 'zand' ? 0.35 : 0.12;
-      const aantal = Math.min(3, 1 + Math.floor(r.len / 250) + (rnd(teller, 85) < 0.4 ? 1 : 0));
-      for (let k = 0; k < aantal; k++, teller++) {
-        const h = hash('mens' + teller), fiets = rnd(h, 86) < kans;
-        if ((fiets ? nr : nw) >= MAX_MENSEN - 1) continue;
-        const richting = rnd(h, 87) < 0.5 ? -1 : 1, pos = rnd(h, 88) * r.len;
-        const kind = !fiets && rnd(h, 89) < 0.15;
-        const snelheid = richting * (fiets ? 3.5 + rnd(h, 90) * 2 : (kind ? 1.4 : 1.1) * (1 + rnd(h, 90) * 0.5)) * 1.4;
-        mensen.push(maakMens(r, pos, snelheid, fiets, kind, h)); fiets ? nr++ : nw++;
-        if (!fiets && rnd(h, 91) < 0.25 && nw < MAX_MENSEN - 1) {         // een wandelmaatje (soms een kind)
-          const h2 = h + 7919;
-          mensen.push(maakMens(r, Math.max(0, Math.min(r.len, pos - richting * 2)), snelheid, false, rnd(h2, 89) < 0.5, h2)); nw++;
-        }
-      }
-    }
+    // wandelaars en fietsers op de langste paden
+    const mensen = routes.sort((a, b) => b.len - a.len).slice(0, 160).filter((_, i) => rnd(i, 21) < 0.45).slice(0, MAX_MENSEN).map((r, i) => {
+      const fiets = rnd(i, 23) < 0.35, snelheid = (fiets ? 3.5 + rnd(i, 25) * 1.5 : 1.1 + rnd(i, 25) * 0.5) * (rnd(i, 27) < 0.5 ? -1 : 1);
+      return { route: r, pos: rnd(i, 29) * r.len, snelheid, fiets, kleur: Math.floor(rnd(i, 31) * SHIRTS.length) };
+    });
 
     // Schotse hooglanders in het Schinkelbos: een kudde op open grond
     const koeien = [], sk = schinkelRingen();
@@ -568,7 +397,7 @@
       }
     }
 
-    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien, lelies };
+    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien };
     vulBankenEnEenden();
     updateWoud();
     gebouwdMetGrens = grensBekend;
@@ -577,7 +406,7 @@
   }
 
   /* ---------- three.js ---------- */
-  function samenvoegen(THREE, delen, ruis) {      // meerdere vormen met eigen kleur tot één vorm
+  function samenvoegen(THREE, delen) {      // meerdere vormen met eigen kleur tot één vorm
     const geos = delen.map(d => { const g = d.geo.index ? d.geo.toNonIndexed() : d.geo; g.computeVertexNormals(); return g; });
     const n = geos.reduce((a, g) => a + g.attributes.position.count, 0);
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), kl = new Float32Array(n * 3);
@@ -585,7 +414,7 @@
     geos.forEach((g, i) => {
       pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
       const c = new THREE.Color(delen[i].kleur);
-      for (let k = 0; k < g.attributes.position.count; k++) { const f = ruis ? 1 + (rnd(i * 131 + (k / 3 | 0), 7) - 0.5) * 2 * ruis : 1; kl[(o + k) * 3] = c.r * f; kl[(o + k) * 3 + 1] = c.g * f; kl[(o + k) * 3 + 2] = c.b * f; }
+      for (let k = 0; k < g.attributes.position.count; k++) { kl[(o + k) * 3] = c.r; kl[(o + k) * 3 + 1] = c.g; kl[(o + k) * 3 + 2] = c.b; }
       o += g.attributes.position.count;
     });
     const geo = new THREE.BufferGeometry();
@@ -608,37 +437,26 @@
     const g = new THREE.SphereGeometry(r, 7, 5); g.scale(sx || 1, sy || 1, sz || 1); g.translate(x, y, z); return { geo: g, kleur };
   }
 
-  const MAX_ZWAM = 700, MAX_BOMEN = 5000, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 2800, MAX_MENSEN = 170, MAX_KOEIEN = 12, MAX_LELIES = 320, MAX_GRAS = 1800;
-  const HUID = [0xf6d3b5, 0xe9b88f, 0xcf9467, 0xa86c42, 0x7c4c2d, 0x51301d];
-  const HAAR = [0x1d1510, 0x3b2a1e, 0x6b4426, 0xb98a4b, 0xdcb85e, 0xa13c1f, 0x9a9a9a, 0xe9e9e9, 0x111111, 0x7a5230];
-  const SHIRT = [0xe8483e, 0x3f7de8, 0xf2c230, 0x3fb86a, 0xe66bb7, 0xf28a2a, 0x8a62e0, 0x2fb5b5, 0xffffff, 0x2c3e50, 0xc0392b, 0x9bd14a];
-  const BROEK = [0x2c3e5c, 0x3a3a3a, 0x6b5a3c, 0x1f6b6b, 0x7a2f3a, 0x8a8f99, 0xcdb98a, 0x4a6fa5];
-  const HOED = [0xe8483e, 0x2c3e50, 0xf2c230, 0xffffff, 0x3a7d30, 0x8a62e0, 0xf28a2a];
-  const FRAME = [0xd94a4a, 0x3f7de8, 0x2c2c2c, 0xf2c230, 0x3fb86a, 0xe6e6e6, 0xe66bb7, 0x8a62e0];
-  const kies = (lijst, h, k) => lijst[Math.floor(rnd(h, k) * lijst.length)];
+  const MAX_BOMEN = 5000, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 1400, MAX_MENSEN = 70, MAX_KOEIEN = 12;
   const SHIRTS = [[1, 0.35, 0.3], [0.3, 0.55, 1], [1, 0.85, 0.25], [0.35, 0.85, 0.5], [0.95, 0.5, 0.85], [1, 0.6, 0.2], [0.6, 0.45, 0.95]];
   const BLOEMEN = [[1, 1, 1], [1, 0.85, 0.2], [1, 0.45, 0.65], [0.7, 0.45, 1], [1, 0.55, 0.2]];
 
   function bouwScene(THREE) {
     const scene = new THREE.Scene();
-    const hemi = new THREE.HemisphereLight(0xe8f4ff, 0x86a85c, 0.75); scene.add(hemi);
+    scene.add(new THREE.HemisphereLight(0xe8f4ff, 0x86a85c, 0.75));
     const zon = new THREE.DirectionalLight(0xfff0cf, 0.9); zon.position.set(-0.6, -0.8, 1.1); scene.add(zon);
     const Mat = THREE.MeshLambertMaterial;
     const maak = (geo, max, extra) => { const m = new THREE.InstancedMesh(geo, extra || new Mat({ vertexColors: true, flatShading: true }), max); m.count = 0; m.frustumCulled = false; scene.add(m); return m; };
 
     const kroonGeo = samenvoegen(THREE, [
-      blob(THREE, 0, 0, 0, 1.0, 0xc4c4c4, 1), blob(THREE, 0.62, 0.2, 0.22, 0.72, 0xd6d6d6, 2), blob(THREE, -0.55, -0.25, 0.18, 0.76, 0xd0d0d0, 3),
-      blob(THREE, 0.1, -0.6, -0.08, 0.66, 0xb8b8b8, 4), blob(THREE, -0.18, 0.55, 0.42, 0.62, 0xe0e0e0, 5), blob(THREE, 0.05, 0.02, 0.78, 0.62, 0xf2f2f2, 6), blob(THREE, 0.4, -0.3, 0.6, 0.45, 0xf8f8f8, 7),
-      blob(THREE, -0.7, 0.35, 0.5, 0.38, 0xe6e6e6, 8), blob(THREE, 0.75, -0.2, -0.2, 0.34, 0xbdbdbd, 9), blob(THREE, 0.2, 0.75, -0.05, 0.36, 0xcdcdcd, 10), blob(THREE, -0.35, -0.7, 0.35, 0.33, 0xdcdcdc, 14)
-    ], 0.12);
+      blob(THREE, 0, 0, 0, 1.0, 0x2f6b2c, 1), blob(THREE, 0.62, 0.2, 0.22, 0.72, 0x3a7d30, 2), blob(THREE, -0.55, -0.25, 0.18, 0.76, 0x3a7d30, 3),
+      blob(THREE, 0.1, -0.6, -0.08, 0.66, 0x2f6b2c, 4), blob(THREE, -0.18, 0.55, 0.42, 0.62, 0x4a9236, 5), blob(THREE, 0.05, 0.02, 0.78, 0.62, 0x6fb03a, 6), blob(THREE, 0.4, -0.3, 0.6, 0.45, 0x6fb03a, 7)
+    ]);
     const stamGeo = (() => { const g = new THREE.CylinderGeometry(0.55, 1, 1, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5); return samenvoegen(THREE, [{ geo: g, kleur: 0x6b3f2a }]); })();
     const kroon = maak(kroonGeo, MAX_BOMEN), stam = maak(stamGeo, MAX_BOMEN);
-    const takkenGeo = (() => { const dl = []; for (let k = 0; k < 7; k++) for (const [len, z0, tilt] of [[1.25, -0.5, 0.5], [0.65, 0.2, 0.75]]) {
-      const g = new THREE.CylinderGeometry(0.025, 0.075, len, 4); g.rotateX(Math.PI / 2); g.translate(0, 0, len / 2); g.rotateY(tilt); g.rotateZ(k * 0.9 + z0); g.translate(0, 0, z0); dl.push({ geo: g, kleur: k % 2 ? 0x6e5a44 : 0x5a4936 }); } return samenvoegen(THREE, dl, 0.1); })();
-    const takken = maak(takkenGeo, MAX_BOMEN);
     const schaduw = maak(new THREE.CircleGeometry(1, 14), MAX_BOMEN, new THREE.MeshBasicMaterial({ color: 0x14230d, transparent: true, opacity: 0.28, depthWrite: false }));
 
-    const struik = maak(samenvoegen(THREE, [blob(THREE, 0, 0, 0.35, 0.6, 0xc8c8c8, 11), blob(THREE, 0.45, 0.1, 0.25, 0.45, 0xe2e2e2, 12), blob(THREE, -0.4, -0.15, 0.22, 0.42, 0xdadada, 13), blob(THREE, 0.1, -0.3, 0.55, 0.3, 0xf0f0f0, 15)], 0.12), MAX_STRUIKEN);
+    const struik = maak(samenvoegen(THREE, [blob(THREE, 0, 0, 0.35, 0.6, 0x2c7a34, 11), blob(THREE, 0.45, 0.1, 0.25, 0.45, 0x3a9140, 12), blob(THREE, -0.4, -0.15, 0.22, 0.42, 0x3a9140, 13)]), MAX_STRUIKEN);
     const bloem = maak(samenvoegen(THREE, [bol(THREE, 0.13, 0, 0, 0.22, 0xffffff), bol(THREE, 0.11, 0.3, 0.1, 0.18, 0xffffff), bol(THREE, 0.11, -0.25, 0.2, 0.2, 0xffffff), bol(THREE, 0.1, 0.1, -0.3, 0.17, 0xffffff)]), MAX_BLOEMEN);
 
     const eenden = maak(samenvoegen(THREE, [
@@ -652,33 +470,14 @@
       doos(THREE, 0.09, 0.45, 0.46, -0.72, 0, 0.22, 0x3a3a3a), doos(THREE, 0.09, 0.45, 0.46, 0.72, 0, 0.22, 0x3a3a3a)
     ]), MAX_BANKEN);
 
-    // mensen: elk onderdeel heeft een eigen kleur per persoon (huid, haar, shirt, broek, hoed, rugzak)
-    const W = 0xffffff, Y = (b, d, h, x, y, z, kl, ry) => { const g = new THREE.BoxGeometry(b, d, h); if (ry) g.rotateY(ry); g.translate(x, y, z); return { geo: g, kleur: kl }; };
-    const mens = {
-      shirt: maak(samenvoegen(THREE, [cyl(THREE, 0.25, 0.21, 0.55, 7, 0, 0, 1.08, W), doos(THREE, 0.1, 0.1, 0.42, 0, 0.31, 1.08, W), doos(THREE, 0.1, 0.1, 0.42, 0, -0.31, 1.08, W)]), MAX_MENSEN),
-      broek: maak(samenvoegen(THREE, [doos(THREE, 0.14, 0.14, 0.8, 0, 0.1, 0.4, W), doos(THREE, 0.14, 0.14, 0.8, 0, -0.1, 0.4, W)]), MAX_MENSEN),
-      huid: maak(samenvoegen(THREE, [bol(THREE, 0.17, 0, 0, 1.5, W), bol(THREE, 0.06, 0, 0.31, 0.86, W), bol(THREE, 0.06, 0, -0.31, 0.86, W)]), MAX_MENSEN),
-      haar: maak(samenvoegen(THREE, [bol(THREE, 0.185, -0.02, 0, 1.55, W, 1, 1, 0.8)]), MAX_MENSEN),
-      hoed: maak(samenvoegen(THREE, [bol(THREE, 0.2, 0, 0, 1.6, W, 1, 1, 0.55), doos(THREE, 0.3, 0.26, 0.03, 0.13, 0, 1.58, W)]), MAX_MENSEN),
-      rugzak: maak(samenvoegen(THREE, [doos(THREE, 0.16, 0.26, 0.4, -0.2, 0, 1.12, W)]), MAX_MENSEN)
-    };
-    const rijder = {
-      shirt: maak(samenvoegen(THREE, [Y(0.2, 0.34, 0.62, 0.09, 0, 1.23, W, 0.75), Y(0.09, 0.09, 0.41, 0.41, 0.21, 1.22, W, 2.57), Y(0.09, 0.09, 0.41, 0.41, -0.21, 1.22, W, 2.57)]), MAX_MENSEN),
-      broek: maak(samenvoegen(THREE, [Y(0.45, 0.13, 0.13, 0.03, 0.11, 0.86, W, 0.71), Y(0.45, 0.13, 0.13, 0.03, -0.11, 0.86, W, 0.71), Y(0.12, 0.12, 0.34, 0.1, 0.11, 0.57, W, 0.49), Y(0.12, 0.12, 0.34, 0.1, -0.11, 0.57, W, 0.49)]), MAX_MENSEN),
-      huid: maak(samenvoegen(THREE, [bol(THREE, 0.17, 0.38, 0, 1.58, W), bol(THREE, 0.06, 0.52, 0.22, 1.05, W), bol(THREE, 0.06, 0.52, -0.22, 1.05, W)]), MAX_MENSEN),
-      haar: maak(samenvoegen(THREE, [bol(THREE, 0.185, 0.36, 0, 1.63, W, 1, 1, 0.8)]), MAX_MENSEN),
-      hoed: maak(samenvoegen(THREE, [bol(THREE, 0.2, 0.37, 0, 1.64, W, 1, 1, 0.65)]), MAX_MENSEN),
-      frame: maak(samenvoegen(THREE, [doos(THREE, 1.1, 0.06, 0.07, 0, 0, 0.62, W), Y(0.07, 0.06, 0.55, 0.18, 0, 0.72, W, 0.4)]), MAX_MENSEN),
-      wielen: maak(samenvoegen(THREE, [
-        { geo: (() => { const g = new THREE.CylinderGeometry(0.36, 0.36, 0.06, 10); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.translate(0.55, 0, 0.36); return g; })(), kleur: 0x2a2a2a },
-        { geo: (() => { const g = new THREE.CylinderGeometry(0.36, 0.36, 0.06, 10); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.translate(-0.55, 0, 0.36); return g; })(), kleur: 0x2a2a2a },
-        doos(THREE, 0.05, 0.5, 0.05, 0.52, 0, 1.03, 0x303030), doos(THREE, 0.2, 0.1, 0.05, -0.12, 0, 0.98, 0x303030)
-      ]), MAX_MENSEN)
-    };
-    const mensDelen = [...Object.values(mens), ...Object.values(rijder)];
-
-    const lelie = maak(samenvoegen(THREE, [cyl(THREE, 0.9, 0.9, 0.05, 9, 0, 0, 0.04, 0x3f9a4a), cyl(THREE, 0.55, 0.55, 0.06, 9, 0.1, 0, 0.07, 0x58b85a), bol(THREE, 0.2, 0.2, 0.1, 0.2, 0xf59ac0, 1, 1, 0.8), bol(THREE, 0.13, 0.2, 0.1, 0.3, 0xfff0f6)]), MAX_LELIES);
-    const gras = maak(samenvoegen(THREE, [0, 1, 2].map(k => { const g = new THREE.ConeGeometry(0.1, 0.75, 4); g.rotateX(Math.PI / 2); g.rotateY((k - 1) * 0.35); g.translate((k - 1) * 0.12, 0, 0.35); return { geo: g, kleur: k === 1 ? 0xf0f0f0 : 0xc8c8c8 }; }), 0.1), MAX_GRAS);
+    // mensen: shirt (kleurt mee) en de rest (vaste kleuren); fiets apart
+    const shirt = maak(samenvoegen(THREE, [cyl(THREE, 0.24, 0.2, 0.55, 7, 0, 0, 1.08, 0xffffff), doos(THREE, 0.1, 0.1, 0.4, 0, 0.3, 1.08, 0xffffff), doos(THREE, 0.1, 0.1, 0.4, 0, -0.3, 1.08, 0xffffff)]), MAX_MENSEN);
+    const rest = maak(samenvoegen(THREE, [doos(THREE, 0.14, 0.14, 0.8, 0, 0.1, 0.4, 0x3d4a6b), doos(THREE, 0.14, 0.14, 0.8, 0, -0.1, 0.4, 0x3d4a6b), bol(THREE, 0.17, 0, 0, 1.52, 0xf0c8a0), bol(THREE, 0.19, -0.02, 0, 1.58, 0x5a3b28, 1, 1, 0.7)]), MAX_MENSEN);
+    const fiets = maak(samenvoegen(THREE, [
+      { geo: (() => { const g = new THREE.CylinderGeometry(0.36, 0.36, 0.06, 10); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.translate(0.55, 0, 0.36); return g; })(), kleur: 0x2a2a2a },
+      { geo: (() => { const g = new THREE.CylinderGeometry(0.36, 0.36, 0.06, 10); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.translate(-0.55, 0, 0.36); return g; })(), kleur: 0x2a2a2a },
+      doos(THREE, 1.1, 0.06, 0.07, 0, 0, 0.62, 0xd94a4a)
+    ]), MAX_MENSEN);
 
     // Schotse hooglander: bruin-oranje, harig, met lange hoorns en een pony
     const koe = maak(samenvoegen(THREE, [
@@ -688,59 +487,7 @@
       doos(THREE, 0.14, 0.14, 0.5, 0.55, 0.28, 0.25, 0x5a2a12), doos(THREE, 0.14, 0.14, 0.5, 0.55, -0.28, 0.25, 0x5a2a12),
       doos(THREE, 0.14, 0.14, 0.5, -0.55, 0.28, 0.25, 0x5a2a12), doos(THREE, 0.14, 0.14, 0.5, -0.55, -0.28, 0.25, 0x5a2a12)
     ]), MAX_KOEIEN);
-    // paddenstoelen (herfst): steeltje en hoedje apart, zodat alleen de hoed een kleur krijgt
-    const zwamSteel = maak(samenvoegen(THREE, [cyl(THREE, 0.1, 0.14, 0.45, 6, 0, 0, 0.22, 0xf1e8d4)], 0.05), MAX_ZWAM);
-    const zwamHoed = maak(samenvoegen(THREE, [bol(THREE, 0.42, 0, 0, 0.45, 0xffffff, 1, 1, 0.55), bol(THREE, 0.07, 0.15, 0.1, 0.72, 0xfdfdfd), bol(THREE, 0.06, -0.12, 0.2, 0.7, 0xf4f4f4)], 0.05), MAX_ZWAM);
-    const boswinkel = bouwBoswinkel(THREE); scene.add(boswinkel);
-    return { THREE, hemi, zon, takken, zwamSteel, zwamHoed, boswinkel, scene, mens, rijder, mensDelen, lelie, gras, koe, kroon, stam, schaduw, struik, bloem, eenden, banken, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
-  }
-
-
-  /* ---------- De Boswinkel: afgeknotte kegel van donker hout, stalen zonwering, ovaal dak, vlaggen, grasveld met locomotiefje ---------- */
-  function bouwBoswinkel(THREE) {
-    const groep = new THREE.Group(), delen = [], SX = 1.2, SY = 0.95, R0 = 12, R1 = 9, H = 7.5;
-    const schaal = g => { g.scale(SX, SY, 1); return g; };
-    const bandKleuren = [0x4d5030, 0x5a5d38, 0x44472a, 0x575a36];
-    // gevel: horizontale houten delen
-    const banden = 10, bh = H / banden;
-    for (let i = 0; i < banden; i++) {
-      const rb = R0 - (R0 - R1) * (i / banden), rt = R0 - (R0 - R1) * ((i + 1) / banden);
-      const g = new THREE.CylinderGeometry(rt, rb, bh * 0.94, 30); g.rotateX(Math.PI / 2); g.translate(0, 0, bh * (i + 0.5)); delen.push({ geo: schaal(g), kleur: bandKleuren[i % 4] });
-    }
-    // plat ovaal dak met stalen ring en dakunits
-    const dak = new THREE.CylinderGeometry(R1 - 0.2, R1 - 0.2, 0.25, 30); dak.rotateX(Math.PI / 2); dak.translate(0, 0, H + 0.1); delen.push({ geo: schaal(dak), kleur: 0x6b7064 });
-    const ring = new THREE.TorusGeometry(R1, 0.25, 5, 40); ring.translate(0, 0, H + 0.25); delen.push({ geo: schaal(ring), kleur: 0x9aa0a4 });
-    [[-3, 1, 1.1, 2.4, 1.6], [1.5, -1.2, 0.9, 2, 1.4], [4.2, 1.8, 0.8, 1.6, 1.2], [-5.5, -1.5, 0.7, 1.4, 1.1]].forEach(([x, y, h, b, d]) => delen.push(doos(THREE, b, d, h, x, y, H + 0.2 + h / 2, 0xaeb3b6)));
-    delen.push(cyl(THREE, 0.45, 0.45, 1.3, 8, 2, -3, H + 0.85, 0x7e8488), cyl(THREE, 0.3, 0.3, 1.8, 8, -1, 3, H + 1.1, 0x7e8488));
-    // zonwering: drie terrassen van stalen lamellen, op de zuidkant
-    for (let L = 0; L < 3; L++) {
-      const z = 2.6 + L * 1.9, rb = R0 - (R0 - R1) * (z / H) + 1.5 + L * 0.4;
-      for (let k = 0; k <= 15; k++) {
-        const th = (-150 + k * 8) * Math.PI / 180, x = Math.cos(th) * rb * SX, y = Math.sin(th) * rb * SY;
-        const g = new THREE.BoxGeometry(1.5, 1.0, 0.1); g.rotateX(-0.45); g.rotateZ(th + Math.PI / 2); g.translate(x, y, z); delen.push({ geo: g, kleur: 0xc3c8cb });
-        if (k % 3 === 0) { const p = new THREE.CylinderGeometry(0.07, 0.07, z + 0.4, 5); p.rotateX(Math.PI / 2); p.translate(x, y, (z - 0.4) / 2 + 0.2); delen.push({ geo: p, kleur: 0x3a3f43 }); }
-      }
-    }
-    delen.push(doos(THREE, 3.2, 0.3, 2.3, 0, -R0 * SY + 0.4, 1.2, 0x1d2b35));          // ingang (donker glas)
-    // grasveld, paden en fietspad rond het gebouw
-    const gazon = new THREE.CylinderGeometry(25, 25, 0.1, 40); gazon.rotateX(Math.PI / 2); gazon.translate(0, 0, 0.04); delen.push({ geo: schaal(gazon), kleur: 0x9fd062 });
-    const boog = (a, b, t0, t1, z, kleur) => { const g = new THREE.RingGeometry(a, b, 40, 1, t0 * Math.PI / 180, (t1 - t0) * Math.PI / 180); g.translate(0, 0, z); delen.push({ geo: schaal(g), kleur }); };
-    boog(15.5, 17.5, -200, -10, 0.12, 0xd7bd8e);               // gebogen wandelpad
-    boog(24.5, 27, -230, 30, 0.1, 0xc7714f);                    // fietspad (rood asfalt)
-    boog(24.5, 24.8, -230, 30, 0.14, 0xf6f0e4);
-    // twee vlaggen (geel, groen, rood)
-    [[-15, -15], [-11, -17]].forEach(([x, y]) => {
-      delen.push(cyl(THREE, 0.1, 0.12, 9, 6, x, y, 4.5, 0xb8bcc0));
-      [0xf2c230, 0x3fa34d, 0xd8362b].forEach((c, i) => delen.push(doos(THREE, 3, 0.05, 0.6, x + 1.6, y, 8.4 - i * 0.6, c)));
-    });
-    // het oude locomotiefje op het gras
-    const bx = 14, by = -15, spoor = doos(THREE, 6, 1.5, 0.08, bx, by, 0.12, 0x6b5a45);
-    const ketel = new THREE.CylinderGeometry(0.55, 0.55, 2.4, 10); ketel.rotateZ(Math.PI / 2); ketel.translate(bx + 0.5, by, 1.0);
-    delen.push(spoor, { geo: ketel, kleur: 0x232323 }, doos(THREE, 1.2, 1.2, 1.5, bx - 1.2, by, 1.3, 0x2f5d3a), cyl(THREE, 0.15, 0.2, 0.7, 6, bx + 1.5, by, 1.7, 0x111111), doos(THREE, 1.5, 1.3, 0.1, bx - 1.2, by, 2.1, 0x8b1e17));
-    for (const wx of [-0.5, 0.7, 1.7]) for (const sy of [-0.62, 0.62]) { const w = new THREE.CylinderGeometry(0.36, 0.36, 0.1, 10); w.translate(bx + wx, by + sy, 0.45); delen.push({ geo: w, kleur: 0xb3261e }); }
-    const mesh = new THREE.Mesh(samenvoegen(THREE, delen, 0.04), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-    groep.add(mesh); groep.visible = false;
-    return groep;
+    return { THREE, scene, koe, kroon, stam, schaduw, struik, bloem, eenden, banken, shirt, rest, fiets, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
   }
 
   function vulBankenEnEenden() {
@@ -755,18 +502,10 @@
     if (e.instanceColor) e.instanceColor.needsUpdate = true;
     for (const k of wereld.koeien || []) k.z = hoogte(k.lon, k.lat);
     sc.koe.count = Math.min((wereld.koeien || []).length, MAX_KOEIEN);
-    // mensen: aantallen en kleuren (eenmalig per persoon)
-    const walkers = wereld.mensen.filter(p => !p.fiets), riders = wereld.mensen.filter(p => p.fiets), K = sc.kleur;
-    for (const m of Object.values(sc.mens)) m.count = walkers.length;
-    for (const m of Object.values(sc.rijder)) m.count = riders.length;
-    const zet = (mesh, i, hex) => { K.setHex(hex); mesh.setColorAt(i, K); };
-    walkers.forEach((p, i) => { const m = sc.mens; zet(m.shirt, i, p.shirt); zet(m.broek, i, p.broek); zet(m.huid, i, p.huid); zet(m.haar, i, p.haar); zet(m.hoed, i, p.hoed || 0xffffff); zet(m.rugzak, i, p.rugzak || 0xffffff); });
-    riders.forEach((p, i) => { const m = sc.rijder; zet(m.shirt, i, p.shirt); zet(m.broek, i, p.broek); zet(m.huid, i, p.huid); zet(m.haar, i, p.haar); zet(m.hoed, i, p.hoed || 0xffffff); zet(m.frame, i, p.frame); });
-    for (const m of sc.mensDelen) if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    // waterlelies
-    const lel = (wereld.lelies || []).slice(0, MAX_LELIES), d = sc.dummy;
-    lel.forEach((l, i) => { d.position.set(l.x, l.y, hoogte(l.lon, l.lat) + 0.02); d.rotation.set(0, 0, l.rot); d.scale.set(l.s, l.s, l.bloem ? l.s : l.s * 0.5); d.updateMatrix(); sc.lelie.setMatrixAt(i, d.matrix); });
-    sc.lelie.count = lel.length; sc.lelie.instanceMatrix.needsUpdate = true;
+    const m = wereld.mensen;
+    sc.shirt.count = sc.rest.count = m.length;
+    m.forEach((p, i) => { sc.kleur.setRGB(...SHIRTS[p.kleur]); sc.shirt.setColorAt(i, sc.kleur); });
+    if (sc.shirt.instanceColor) sc.shirt.instanceColor.needsUpdate = true;
   }
   function beweeg(t, dt) {                  // eendjes zwemmen, mensen lopen en fietsen
     if (!sc) return;
@@ -784,9 +523,7 @@
       dummy.scale.set(k.schaal, k.schaal, k.schaal); dummy.updateMatrix(); sc.koe.setMatrixAt(i, dummy.matrix);
     }
     sc.koe.instanceMatrix.needsUpdate = true;
-    const mensen = wereld.mensen; let iw = 0, ir = 0;
-    const SCH = 2.6, delen = (set, i, m) => { for (const k of Object.keys(set)) if (k !== 'hoed' && k !== 'rugzak' && k !== 'frame' && k !== 'wielen') set[k].setMatrixAt(i, m); };
-    const nul = new sc.THREE.Matrix4().makeScale(0, 0, 0);
+    const mensen = wereld.mensen; let nf = 0;
     mensen.forEach((p, i) => {
       p.pos += p.snelheid * dt;
       if (p.pos < 0 || p.pos > p.route.len) { p.snelheid = -p.snelheid; p.pos = Math.max(0, Math.min(p.route.len, p.pos)); }
@@ -795,23 +532,19 @@
       const a = pts[k - 1], b = pts[k], f = (p.pos - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1);
       const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
       const kop = Math.atan2(b[1] - a[1], b[0] - a[0]) + (p.snelheid < 0 ? Math.PI : 0);
-      const z = hoogte(ORIGIN.lon + x / M_LON, ORIGIN.lat + y / M_LAT) + (p.fiets ? 0.03 : 0.07 * p.sz * Math.abs(Math.sin(t * 9 * p.tempo + i)));
-      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, kop); dummy.scale.set(p.sx * SCH, p.sx * SCH, p.sz * SCH); dummy.updateMatrix();
-      if (p.fiets) {
-        delen(sc.rijder, ir, dummy.matrix); sc.rijder.frame.setMatrixAt(ir, dummy.matrix); sc.rijder.wielen.setMatrixAt(ir, dummy.matrix);
-        sc.rijder.hoed.setMatrixAt(ir, p.hoed ? dummy.matrix : nul); ir++;
-      } else {
-        delen(sc.mens, iw, dummy.matrix);
-        sc.mens.hoed.setMatrixAt(iw, p.hoed ? dummy.matrix : nul); sc.mens.rugzak.setMatrixAt(iw, p.rugzak ? dummy.matrix : nul); iw++;
-      }
+      const z = hoogte(ORIGIN.lon + x / M_LON, ORIGIN.lat + y / M_LAT) + 0.05 * Math.abs(Math.sin(t * (p.fiets ? 6 : 9) + i)) + (p.fiets ? 0.35 : 0);
+      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, kop); dummy.scale.set(2.6, 2.6, 2.6); dummy.updateMatrix();
+      sc.shirt.setMatrixAt(i, dummy.matrix); sc.rest.setMatrixAt(i, dummy.matrix);
+      if (p.fiets) { dummy.position.z = z - 0.35 * 2.6 + 0.0; dummy.updateMatrix(); sc.fiets.setMatrixAt(nf++, dummy.matrix); }
     });
-    for (const m of sc.mensDelen) m.instanceMatrix.needsUpdate = true;
+    sc.fiets.count = nf;
+    sc.shirt.instanceMatrix.needsUpdate = sc.rest.instanceMatrix.needsUpdate = sc.fiets.instanceMatrix.needsUpdate = true;
   }
 
   /* ---------- bomen, struiken en bloemen: de 922 uit het bestand, bomenrijen en alles wat in beeld is ---------- */
   const TINTEN = [[1, 1, 1], [0.82, 1, 0.78], [1.1, 1.04, 0.78], [0.78, 0.95, 0.9], [0.9, 1.1, 0.85]];
   function binnenBos(lon, lat) { return !masker.grens || masker.grens.get(lon, lat); }
-  function strooi(lijst, struiken, bloemen, gras) {
+  function strooi(lijst, struiken, bloemen) {
     if (!masker.hout) return;
     const b = map.getBounds(), w = Math.max(b.getWest(), BB.w), e = Math.min(b.getEast(), BB.o), s = Math.max(b.getSouth(), BB.z), n = Math.min(b.getNorth(), BB.n);
     if (e <= w || n <= s) return;
@@ -834,96 +567,44 @@
     // open grond: bloemen en soms een struik, op een fijner rooster
     const st2 = 7, d2Lat = st2 / M_LAT, d2Lon = st2 / M_LON;
     if ((e - w) * M_LON * (n - s) * M_LAT / (st2 * st2) > 60000) return;     // te ver uitgezoomd, geen details
-    for (let iy = Math.floor(s / d2Lat); iy <= Math.ceil(n / d2Lat) && (bloemen.length < MAX_BLOEMEN || gras.length < MAX_GRAS); iy++) {
+    for (let iy = Math.floor(s / d2Lat); iy <= Math.ceil(n / d2Lat) && bloemen.length < MAX_BLOEMEN; iy++) {
       for (let ix = Math.floor(w / d2Lon); ix <= Math.ceil(e / d2Lon); ix++) {
         const h = hash('b' + ix + '_' + iy);
-        const r = rnd(h, 40); if (r > 0.6) continue;
+        const r = rnd(h, 40); if (r > 0.18) continue;
         const lon = (ix + rnd(h, 41)) * d2Lon, lat = (iy + rnd(h, 42)) * d2Lat;
         if (lon < w || lon > e || lat < s || lat > n) continue;
         if (masker.hout.get(lon, lat) || (masker.water && masker.water.get(lon, lat)) || (masker.pad && masker.pad.get(lon, lat)) || !binnenBos(lon, lat)) continue;
         const [x, y] = naarMeters(lon, lat);
         if (r < 0.04 && struiken.length < MAX_STRUIKEN) struiken.push({ x, y, lon, lat, s: 0.8 + rnd(h, 43) * 0.9, zaad: h });
-        else if (r > 0.18) { if (gras.length < MAX_GRAS) gras.push({ x, y, lon, lat, s: 0.8 + rnd(h, 46) * 1.1, zaad: h }); }
         else if (bloemen.length < MAX_BLOEMEN) bloemen.push({ x, y, lon, lat, s: 0.9 + rnd(h, 44) * 0.8, kleur: Math.floor(rnd(h, 45) * BLOEMEN.length), zaad: h });
       }
     }
   }
-  function zetSchaduw() {
-    if (!sc) return;
-    const d = sc.dummy, zn = moment.zon, alt = zn ? Math.max(zn.alt, 6) : 40, az = zn ? zn.az * Math.PI / 180 : 3.5;
-    const lengte = Math.min(2.2, 0.55 / Math.tan(alt * Math.PI / 180)), dx = -Math.sin(az) * lengte, dy = -Math.cos(az) * lengte;   // schaduw valt van de zon af
-    const n = bomenLijst.length;
-    for (let i = 0; i < n; i++) { const t = bomenLijst[i]; d.position.set(t.x + dx * t.r, t.y + dy * t.r, hoogte(t.lon, t.lat) + 0.06); d.rotation.set(0, 0, 0); d.scale.set(t.r * 1.2, t.r * (1.2 - Math.min(0.3, lengte * 0.1)), 1); d.updateMatrix(); sc.schaduw.setMatrixAt(i, d.matrix); }
-    sc.schaduw.count = n; sc.schaduw.instanceMatrix.needsUpdate = true;
-  }
-  window.zetMoment = function (seizoen, zon) {          // aangeroepen door tijd.js bij elke wijziging van datum of tijd
-    const nieuwSeizoen = !moment.s || moment.s.doy !== seizoen.doy;
-    moment = { s: seizoen, zon };
-    if (nieuwSeizoen && map.isStyleLoaded()) zetKaartKleuren();
-    if (!sc) return;
-    const L = zon.licht, alt = zon.alt, a = zon.az * Math.PI / 180, e = Math.max(alt, 0) * Math.PI / 180;
-    sc.hemi.intensity = L.hemi; sc.hemi.color.setRGB(...L.hemiKleur); sc.hemi.groundColor.setRGB(...L.hemiGrond);
-    sc.zon.color.setRGB(...L.zonKleur); sc.zon.intensity = L.zonSterkte;
-    if (alt > 0) sc.zon.position.set(Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.max(0.12, Math.sin(e))); else sc.zon.position.set(-0.3, -0.5, 0.8);
-    sc.schaduw.material.opacity = 0.28 * L.schaduw;
-    if (nieuwSeizoen) updateWoud(); else zetSchaduw();
-    map.triggerRepaint();
-  };
   function updateWoud() {
     if (!sc) return;
-    const lijst = [], struiken = [], bloemen = [], gras = [], z = map.getZoom(), S = moment.s, T = window.Tijd;
+    const lijst = [], struiken = [], bloemen = [], z = map.getZoom();
     if (z >= 15.5) {
       if (typeof bomen !== 'undefined' && bomen) for (const f of bomen.punten.features) {
         const p = f.properties, [x, y] = naarMeters(p.lon, p.lat);
         lijst.push({ x, y, lon: p.lon, lat: p.lat, h: p.hoogte, r: Math.max(2.6, Math.min(6, p.hoogte * 0.2)), naald: p.naald, bijzonder: p.bijzonder, zaad: hash(p.id) });
       }
       for (const r of wereld.rijen) { const h = hash('rij' + Math.round(r.x) + '_' + Math.round(r.y)); lijst.push({ x: r.x, y: r.y, lon: r.lon, lat: r.lat, h: 12 + rnd(h, 1) * 6, r: 2.8 + rnd(h, 2), naald: false, zaad: h }); }
-      strooi(lijst, z >= 16.8 ? struiken : null, bloemen, gras);
+      strooi(lijst, z >= 16.8 ? struiken : null, bloemen);
     }
-    const { kroon, stam, takken, struik, bloem, dummy, kleur } = sc, n = Math.min(lijst.length, MAX_BOMEN);
-    let nt = 0;
+    const { kroon, stam, schaduw, struik, bloem, dummy, kleur } = sc, n = Math.min(lijst.length, MAX_BOMEN);
     for (let i = 0; i < n; i++) {
       const t = lijst[i], z0 = hoogte(t.lon, t.lat), stamH = t.h * 0.42, rot = rnd(t.zaad, 8) * 6.28, r = t.r, hoog = t.naald ? 1.7 : 0.95, smal = t.naald ? 0.72 : 1;
-      const bl = S && !t.naald ? 0.06 + 0.94 * Math.max(0, Math.min(1, (S.blad - 0.05) / 0.85)) : 1;       // bladerdek: kaal in de winter
       dummy.position.set(t.x, t.y, z0); dummy.rotation.set(0, 0, rot); dummy.scale.set(0.35 + r * 0.1, 0.35 + r * 0.1, stamH + r * 0.4); dummy.updateMatrix(); stam.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(t.x, t.y, z0 + stamH + r * 0.55 * hoog); dummy.scale.set(r * smal * bl, r * smal * bl, r * hoog * (0.55 + 0.45 * bl)); dummy.updateMatrix(); kroon.setMatrixAt(i, dummy.matrix);
-      if (!t.naald) { dummy.scale.set(r * 0.9, r * 0.9, r * hoog * 0.95); dummy.updateMatrix(); takken.setMatrixAt(nt++, dummy.matrix); }
-      const tint = S && T ? T.boomKleur(S, t.zaad, t.naald, t.bijzonder) : (t.bijzonder ? [1.35, 1.2, 0.45] : t.naald ? [0.3, 0.6, 0.4] : [0.42, 0.72, 0.28]);
+      dummy.position.set(t.x, t.y, z0 + stamH + r * 0.55 * hoog); dummy.scale.set(r * smal, r * smal, r * hoog); dummy.updateMatrix(); kroon.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(t.x + r * 0.5, t.y + r * 0.4, z0 + 0.06); dummy.rotation.set(0, 0, 0); dummy.scale.set(r * 1.2, r * 1.2, 1); dummy.updateMatrix(); schaduw.setMatrixAt(i, dummy.matrix);
+      const tint = t.bijzonder ? [1.35, 1.2, 0.45] : t.naald ? [0.45, 0.85, 0.75] : TINTEN[Math.floor(rnd(t.zaad, 9) * TINTEN.length)];
       kleur.setRGB(tint[0], tint[1], tint[2]); kroon.setColorAt(i, kleur);
-      // paddenstoelen in de herfst, daslook in het voorjaar
-      if (z >= 16.8 && S) {
-        if (S.daslook > 0.2 && rnd(t.zaad, 61) < S.daslook * 0.7 && bloemen.length < MAX_BLOEMEN - 4) for (let q = 0; q < 3; q++) bloemen.push({ x: t.x + (rnd(t.zaad, 70 + q) - 0.5) * r * 2.2, y: t.y + (rnd(t.zaad, 80 + q) - 0.5) * r * 2.2, lon: t.lon, lat: t.lat, s: 0.65, kleur: 0, dasl: true, zaad: t.zaad + q });
-      }
     }
-    bomenLijst = lijst.slice(0, n);
-    takken.count = nt; takken.instanceMatrix.needsUpdate = true;
-    // paddenstoelen
-    let nz = 0; const zwHoed = sc.zwamHoed, zwSteel = sc.zwamSteel, ZW = [[0.85, 0.15, 0.12], [0.55, 0.38, 0.22], [0.92, 0.88, 0.78], [0.95, 0.55, 0.15], [0.7, 0.7, 0.72]];
-    if (S && S.paddenstoelen > 0.05 && z >= 17.2) for (let i = 0; i < n && nz < MAX_ZWAM - 3; i++) {
-      const t = lijst[i]; if (rnd(t.zaad, 62) > S.paddenstoelen * 0.7) continue;
-      const aantal = 1 + Math.floor(rnd(t.zaad, 63) * 3), soort = t.naald ? 0 : Math.floor(rnd(t.zaad, 64) * ZW.length);
-      for (let q = 0; q < aantal; q++) {
-        const px = t.x + (rnd(t.zaad, 90 + q) - 0.5) * t.r * 2, py = t.y + (rnd(t.zaad, 95 + q) - 0.5) * t.r * 2, sc2 = 0.7 + rnd(t.zaad, 99 + q) * 0.9;
-        dummy.position.set(px, py, hoogte(t.lon, t.lat)); dummy.rotation.set(0, 0, rnd(t.zaad, 88 + q) * 6.28); dummy.scale.set(sc2, sc2, sc2); dummy.updateMatrix();
-        zwHoed.setMatrixAt(nz, dummy.matrix); zwSteel.setMatrixAt(nz, dummy.matrix); kleur.setRGB(...ZW[soort]); zwHoed.setColorAt(nz, kleur); nz++;
-      }
-    }
-    zwHoed.count = zwSteel.count = nz; zwHoed.instanceMatrix.needsUpdate = zwSteel.instanceMatrix.needsUpdate = true; if (zwHoed.instanceColor) zwHoed.instanceColor.needsUpdate = true;
-    // Boswinkel op de juiste hoogte
-    { const [bx, by] = naarMeters(BOSWINKEL.lon, BOSWINKEL.lat); sc.boswinkel.position.set(bx, by, hoogte(BOSWINKEL.lon, BOSWINKEL.lat) - 0.1); sc.boswinkel.rotation.z = BOSWINKEL.draai; }
-    zetSchaduw();
-    for (const m of [kroon, stam]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    for (const m of [kroon, stam, schaduw]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
     if (kroon.instanceColor) kroon.instanceColor.needsUpdate = true;
-    struiken.forEach((t, i) => { const bl = S ? 0.45 + 0.55 * S.blad : 1; dummy.position.set(t.x, t.y, hoogte(t.lon, t.lat)); dummy.rotation.set(0, 0, rnd(t.zaad, 16) * 6.28); dummy.scale.set(t.s * (0.7 + 0.3 * bl), t.s * (0.7 + 0.3 * bl), t.s * 0.85 * bl); dummy.updateMatrix(); struik.setMatrixAt(i, dummy.matrix);
-      const c = S && T ? T.boomKleur(S, t.zaad, false, false) : [0.35, 0.7, 0.3]; kleur.setRGB(c[0] * 0.95, c[1] * 0.95, c[2] * 0.95); struik.setColorAt(i, kleur); });
-    if (struik.instanceColor) struik.instanceColor.needsUpdate = true;
+    struiken.forEach((t, i) => { dummy.position.set(t.x, t.y, hoogte(t.lon, t.lat)); dummy.rotation.set(0, 0, rnd(t.zaad, 16) * 6.28); dummy.scale.set(t.s, t.s, t.s * 0.85); dummy.updateMatrix(); struik.setMatrixAt(i, dummy.matrix); });
     struik.count = struiken.length; struik.instanceMatrix.needsUpdate = true;
-    const BL = S ? S.bloemen : 1, zichtbaar = bloemen.filter(t => t.dasl || rnd(t.zaad, 52) <= BL);
-    bloemen.length = 0; zichtbaar.forEach(t => bloemen.push(t));
     bloemen.forEach((t, i) => { dummy.position.set(t.x, t.y, hoogte(t.lon, t.lat)); dummy.rotation.set(0, 0, rnd(t.zaad, 17) * 6.28); dummy.scale.set(t.s, t.s, t.s); dummy.updateMatrix(); bloem.setMatrixAt(i, dummy.matrix); kleur.setRGB(...BLOEMEN[t.kleur]); bloem.setColorAt(i, kleur); });
-    gras.forEach((t, i) => { dummy.position.set(t.x, t.y, hoogte(t.lon, t.lat)); dummy.rotation.set(0, 0, rnd(t.zaad, 18) * 6.28); dummy.scale.set(t.s, t.s, t.s); dummy.updateMatrix(); sc.gras.setMatrixAt(i, dummy.matrix); const gc = S ? hexRgb(S.gras) : [160, 210, 100]; const v = 0.85 + rnd(t.zaad, 19) * 0.3; kleur.setRGB(gc[0] / 255 * v * 0.95, gc[1] / 255 * v * 0.95, gc[2] / 255 * v * 0.95); sc.gras.setColorAt(i, kleur); });
-    if (sc.gras.instanceColor) sc.gras.instanceColor.needsUpdate = true;
-    sc.gras.count = gras.length; sc.gras.instanceMatrix.needsUpdate = true;
     bloem.count = bloemen.length; bloem.instanceMatrix.needsUpdate = true; if (bloem.instanceColor) bloem.instanceColor.needsUpdate = true;
     map.triggerRepaint();
   }
@@ -938,25 +619,18 @@
         sc = bouwScene(THREE);
         renderer = new THREE.WebGLRenderer({ canvas: kaart.getCanvas(), context: gl, antialias: true });
         renderer.autoClear = false;
-        vulBankenEnEenden();
-        if (moment.s && window.zetMoment) { const m = moment; moment = { s: null, zon: null }; window.zetMoment(m.s, m.zon); } else updateWoud();
+        vulBankenEnEenden(); updateWoud();
       },
       render(gl, matrix) {
         const z = map.getZoom(), mc = maplibregl.MercatorCoordinate.fromLngLat([ORIGIN.lon, ORIGIN.lat], 0), s = mc.meterInMercatorCoordinateUnits();
         const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
         camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(l);
-        sc.kroon.visible = sc.stam.visible = sc.schaduw.visible = sc.takken.visible = z >= 15.5;
-        sc.boswinkel.visible = z >= 15;
-        sc.zwamHoed.visible = sc.zwamSteel.visible = z >= 17.2;
+        sc.kroon.visible = sc.stam.visible = sc.schaduw.visible = z >= 15.5;
         sc.struik.visible = sc.bloem.visible = z >= 16.8;
         const details = z >= 17;
-        sc.koe.visible = sc.banken.visible = sc.eenden.visible = details;
-        sc.lelie.visible = details && (!moment.s || moment.s.lelies);
-        sc.gras.visible = z >= 17.2;
-        const mensZ = z >= 16.4;
-        for (const m of sc.mensDelen) m.visible = mensZ;
+        sc.koe.visible = sc.banken.visible = sc.eenden.visible = sc.shirt.visible = sc.rest.visible = sc.fiets.visible = details;
         const nu = performance.now() / 1000, dt = Math.min(0.1, nu - laatste); laatste = nu;
-        const toon = (details && (sc.eenden.count > 0 || sc.koe.count > 0)) || (mensZ && wereld.mensen.length > 0);
+        const toon = details && (sc.eenden.count > 0 || sc.shirt.count > 0 || sc.koe.count > 0);
         if (toon) beweeg(nu, dt);
         renderer.resetState();
         renderer.render(sc.scene, camera);
