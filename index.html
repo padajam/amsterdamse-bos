@@ -96,6 +96,8 @@
       border:8px solid var(--bruin); overflow:hidden; background:#cfe8c8; position:relative; }
     #mic-lens svg { position:absolute; inset:0; width:100%; height:100%; transform-origin:50% 50%; }
     #mic-lens .laag { transition:opacity .25s; }
+    #mic-lens::after { content:''; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+      background:radial-gradient(circle at 50% 50%, transparent 58%, rgba(0,0,0,.28) 100%), radial-gradient(ellipse at 28% 18%, rgba(255,255,255,.35), transparent 42%); }
     #mic-x { font-size:22px; font-weight:700; }
     #mic-tekst { min-height:40px; font-size:14px; }
     #mic-venster input { width:90%; }
@@ -117,6 +119,8 @@
     #soorten summary { cursor:pointer; font-weight:700; }
     #soorten ul { margin:6px 0 0; padding-left:18px; }
     #soorten li { margin:2px 0; } #soorten li i { opacity:.7; font-size:12px; }
+    .zoek-dier { border:0; border-radius:10px; background:var(--geel); color:var(--inkt); padding:6px 10px; margin:2px 0; font:inherit; font-size:12px; font-weight:700; cursor:pointer; min-height:34px; }
+    .dier-snel { margin:4px 0 8px; line-height:2.2; }
     #hooglanders { margin-top:8px; background:#fff4d6; border-radius:12px; padding:6px 8px; }
 
     /* rondkijken */
@@ -201,7 +205,7 @@
   <h2>🦋 Wie zagen we?</h2>
   <div id="dieren-status">Waarnemingen laden…</div>
   <div id="dieren-chips"></div>
-  <div id="hooglanders">🐂 <b>Schotse hooglanders</b> grazen in het Schinkelbos. Ze houden gras en riet kort, zo blijft er ruimte voor bloemen en insecten.</div>
+  <div id="hooglanders">🐂 <b>Schotse hooglanders</b> grazen in het Schinkelbos. Ze houden gras en riet kort, zo blijft er ruimte voor bloemen en insecten. <button class="zoek-dier" data-dier="hooglander">📍 Ga naar de hooglanders</button></div>
   <details id="soorten"><summary>🐾 Soorten uit de omgeving</summary><div id="soorten-lijst">Laden…</div></details>
   <div id="dieren-bron">Alleen waarnemingen binnen het Amsterdamse Bos, van de afgelopen 30 dagen, door bezoekers via <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a>.</div>
 </div>
@@ -418,10 +422,13 @@ function renderIconen() {
   document.querySelectorAll('#iconen button[data-icoon]').forEach(b => b.addEventListener('click', () => zoekIcoon(b.dataset.icoon)));
 }
 BosTeksten.bijWijziging(renderIconen);
+const DIER_ZOEK = [[/hooglander/i, 'hooglander'], [/^(rode )?vos$/i, 'vos'], [/ringslang/i, 'ringslang'], [/dagpauwoog/i, 'dagpauwoog'], [/wilde eend|^eend$/i, 'eend']];
+const zoekKnop = naam => { const m = DIER_ZOEK.find(x => x[0].test(String(naam).trim())); return m ? ` <button class="zoek-dier" data-dier="${m[1]}" aria-label="Zoek ${esc(naam)} op de kaart">📍 Op de kaart</button>` : ''; };
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-dier]'); if (b) zoekIcoon(b.dataset.dier); });
 function zoekIcoon(id) {
   const p = (window.bosIconen || {})[id];
   sluitBlad();
-  if (p && p.lon) map.flyTo({ center: [p.lon, p.lat], zoom: 18.6, pitch: 60, duration: 2500 });
+  if (p && p.lon) map.flyTo({ center: [p.lon, p.lat], zoom: id === 'ringslang' || id === 'dagpauwoog' ? 19.6 : 19, pitch: 62, duration: 2500 });
   else toonTip('Dit dier is nog niet op de kaart geplaatst (wacht tot de kaart geladen is).');
 }
 renderIconen();
@@ -605,7 +612,7 @@ async function toonSoorten() {
   if (eigen && eigen.soorten && eigen.soorten.length) {
     const nl = d => d ? d.split('-').reverse().join('-') : '';
     document.querySelector('#soorten summary').textContent = `🐾 Soorten in het Bos (${eigen.soorten.length})`;
-    el.innerHTML = '<ul>' + eigen.soorten.map(x => `<li><a href="https://waarneming.nl/species/${encodeURIComponent(x.id)}/" target="_blank" rel="noopener">${esc(x.naam)}</a> <i>${esc(x.latijn)}</i><br><small>${esc(nl(x.laatst))} · ${esc((x.plekken || []).join(', '))}</small></li>`).join('') + '</ul>' +
+    el.innerHTML = '<div class="dier-snel">📍 <b>Direct naar:</b> ' + [['hooglander', '🐂 Schotse hooglander'], ['vos', '🦊 Vos'], ['ringslang', '🐍 Ringslang'], ['dagpauwoog', '🦋 Dagpauwoog'], ['eend', '🦆 Wilde eend']].map(d => `<button class="zoek-dier" data-dier="${d[0]}">${d[1]}</button>`).join(' ') + '</div><ul>' + eigen.soorten.map(x => `<li><a href="https://waarneming.nl/species/${encodeURIComponent(x.id)}/" target="_blank" rel="noopener">${esc(x.naam)}</a> <i>${esc(x.latijn)}</i>${zoekKnop(x.naam)}<br><small>${esc(nl(x.laatst))} · ${esc((x.plekken || []).join(', '))}</small></li>`).join('') + '</ul>' +
       `<div class="dier-bron">Waargenomen in het Bos, bron: <a href="https://waarneming.nl/locations/5013/observations/" target="_blank" rel="noopener">waarneming.nl</a> (Observation.org), stand van ${esc(nl(eigen.gemaakt))}.</div>`;
     return;
   }
@@ -717,7 +724,11 @@ window.addEventListener('pointerup', klaar); window.addEventListener('pointercan
 // naar het Schinkelbos (hoort bij het Amsterdamse Bos)
 document.getElementById('leven-knop').addEventListener('click', () => openMicroscoop('vliegenzwam'));
 document.getElementById('bloesem-knop').addEventListener('click', () => {
-  map.flyTo({ center:[4.834497, 52.304094], zoom:17.2, pitch:60, bearing:20, duration:3500 });
+  map.flyTo({ center:[4.834497, 52.304094], zoom:17.5, pitch:62, bearing:20, duration:3500 });
+  if (window.Tijd && Tijd.kiesDatum && Tijd.seizoen(new Date()).bloesem < 0.5) {          // buiten de bloei: toon de bloei van 1 april
+    Tijd.kiesDatum(3, 1);
+    toonTip('🌸 Nu is het geen bloeitijd, daarom zie je de bloei van 1 april. Andere datum? Kies 🗓️ Seizoen.', 8000);
+  }
 });
 { const el = document.createElement('div'); el.id = 'bloesem-label'; el.className = 'wegwijzer'; el.textContent = '🌸 Bloesempark';
   const bloesemHtml = () => '<b>🌸 Bloesempark</b><br>' + BosTeksten.esc(BosTeksten.get('plek.bloesempark.tekst')) + ' <a href="https://www.amsterdamsebos.nl/cherry-blossom-park/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.';
@@ -763,6 +774,7 @@ document.getElementById('wandel').addEventListener('click', () => {
 map.once('load', () => toonTip('🖐️ Kies "Rondkijken" om met slepen rond te kijken. Scroll of knijp om te zoomen.', 8000));
 
 </script>
+<script src="micro-tekeningen.js"></script>
 <script src="microscoop.js"></script>
 <script src="wereld.js"></script>
 <script src="tijd.js"></script>
