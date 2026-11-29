@@ -414,6 +414,7 @@
     map.addLayer({ id: 'water-rand', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.95, 'line-width': breed(0.8, 22) } }, voor);
     // paden per soort: fietspad (rood asfalt met stippellijn), wandelpad (zand), onverhard (grind)
     const SOORTEN = { fiets: ['#a86a50', '#e8a98c', 0.75], pad: ['#a8793f', '#d9bf88', 0.8], zand: ['#9a7c4c', '#dcc592', 1.0] };
+    for (const [s, f] of [['pad', 0.8], ['zand', 1.0]]) map.addLayer({ id: 'pad-gras-' + s, type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], s], minzoom: 15, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#5fae3c', 'line-opacity': 0.5, 'line-width': breed(2.8 * f, 120 * f), 'line-blur': breed(1, 26) } }, voor);      // zachte grasrand langs het pad
     for (const [s, [rand, vul, f]] of Object.entries(SOORTEN)) {
       const filter = ['==', ['get', 'soort'], s];
       map.addLayer({ id: 'pad-rand-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rand, 'line-width': breed(1.9 * f, 80 * f) } }, voor);
@@ -423,10 +424,12 @@
       const filter = ['==', ['get', 'soort'], s];
       [[-1, [2.2, 0.55]], [1, [1.6, 0.6]]].forEach(([z, dash]) => map.addLayer({ id: 'pad-steen-' + s + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter, minzoom: 15.5, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#f7ebcb', 'line-dasharray': dash, 'line-offset': breed(0.34 * z * f, 14 * z * f), 'line-width': breed(0.46 * f, 21 * f) } }, voor));
     }
-    for (const [s, kor, gl] of [['pad', '#7a5c30', '#fff6dc'], ['zand', '#6e5530', '#fff1cf']]) {     // kiezeltjes en glans op de stenen
-      const filter = ['==', ['get', 'soort'], s];
-      map.addLayer({ id: 'pad-kiezel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kor, 'line-opacity': 0.55, 'line-dasharray': [0.05, 1.1], 'line-width': breed(0.25, 10), 'line-translate': [1, -1] } }, voor);
-      map.addLayer({ id: 'pad-gloed-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': gl, 'line-opacity': 0.6, 'line-dasharray': [0.05, 1.7], 'line-width': breed(0.2, 8), 'line-translate': [-2, 1] } }, voor);
+    for (const [s, f] of [['pad', 0.8], ['zand', 1.0]]) {         // randstenen, gevallen blaadjes en voegen
+      const filter = ['==', ['get', 'soort'], s], p = (id, kleur, dash, br, off, tr, op) => map.addLayer({ id: id + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kleur, 'line-opacity': op, 'line-dasharray': dash, 'line-width': br, 'line-offset': off, 'line-translate': tr } }, voor);
+      [-1, 1].forEach(z => p('pad-randsteen' + (z < 0 ? 'a-' : 'b-'), z < 0 ? '#cfc8b8' : '#bdb5a2', [1.2, 0.3], breed(0.55 * f, 24 * f), breed(0.62 * z * f, 29 * z * f), [0, 0], 0.95));
+      [-1, 1].forEach(z => p('pad-randrand' + (z < 0 ? 'a-' : 'b-'), '#8d8472', [1.2, 0.3], breed(0.12, 4), breed(0.62 * z * f, 29 * z * f + 6 * z), [0, 0], 0.5));
+      p('pad-blad1-', '#e0902f', [0.05, 9], breed(0.35, 13), 0, [10, 2], 0.9);
+      p('pad-blad2-', '#a8c94a', [0.05, 13], breed(0.3, 11), 0, [-12, -3], 0.9);
     }
     for (const [s, kl] of [['fiets', ['#8a4f3b', '#f4b79c']]]) {
       const filter = ['==', ['get', 'soort'], s];
