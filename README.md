@@ -9,4 +9,6 @@ Interactieve 3D-kaart van het Amsterdamse Bos voor bezoekers, van landschap tot 
 - **Microscoop**: schuif van blad naar cellen en bladgroenkorrels
 
 Open `index.html` door erop te dubbelklikken (internet is nodig voor de kaartlaag).
+- **Wie zagen we?**: waarnemingen van de afgelopen 30 dagen via de open API van iNaturalist, met filter per soortgroep
+
 Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als `bomen-data.js` klaar zodat de pagina zonder webserver werkt). Ontbrekende hoogtes zijn geschat.

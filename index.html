@@ -38,6 +38,20 @@
     #mic-tekst { min-height:40px; font-size:14px; }
     #mic-venster input { width:90%; }
     #mic-sluit { border:0; background:var(--licht); border-radius:10px; padding:6px 14px; font:inherit; cursor:pointer; margin-top:8px; }
+
+    /* waarnemingen */
+    #dieren { position:absolute; top:130px; left:12px; padding:10px 12px; max-width:260px; font-size:13px; }
+    #dieren h2 { margin:0 0 6px; font-size:15px; }
+    #dieren-status { margin:4px 0 6px; }
+    #dieren-chips { display:flex; flex-wrap:wrap; gap:6px; }
+    #dieren-chips button { border:2px solid transparent; border-radius:14px; padding:3px 8px; background:var(--licht); font:inherit; cursor:pointer; }
+    #dieren-chips button.uit { opacity:.4; background:#eee; }
+    #dieren-bron { margin-top:6px; font-size:11px; opacity:.8; }
+    .dier { font-size:22px; line-height:1; cursor:pointer; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+    .dier-foto { width:100%; border-radius:10px; margin-bottom:6px; }
+    .dier-bron { font-size:11px; opacity:.75; }
+    .dier-link { display:inline-block; margin-top:4px; font-size:13px; }
+    @media (max-width:600px) { #dieren { top:auto; bottom:28px; left:auto; right:12px; } }
     @media (max-width:600px) { #legenda { display:none; } }
   </style>
 </head>
@@ -63,6 +77,14 @@
   <div><i style="background:#00695c"></i> Naaldboom</div>
   <div><i style="background:#9ccc65"></i> Nog onbekend</div>
   <div><i style="background:#ffc83d"></i> Bijzondere boom ⭐</div>
+</div>
+
+
+<div id="dieren" class="kaart">
+  <h2>🦋 Wie zagen we?</h2>
+  <div id="dieren-status">Waarnemingen laden…</div>
+  <div id="dieren-chips"></div>
+  <div id="dieren-bron">Waarnemingen van de afgelopen 30 dagen door bezoekers via <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a>.</div>
 </div>
 
 <div id="microscoop">
@@ -226,6 +248,77 @@ document.querySelectorAll('#knoppen button').forEach(b => b.addEventListener('cl
     map.flyTo({ center:[4.835, 52.319], zoom:n.zoom, pitch: n.id==='bomen' ? 60 : 20, bearing:-10, duration:3000 });
   }
 }));
+
+
+/* ---------- waarnemingen van bezoekers (iNaturalist) ---------- */
+const BOS_VAK = { zuid:52.275, west:4.775, noord:52.345, oost:4.895 };   // omvat het Amsterdamse Bos
+const DAGEN = 30;
+const GROEPEN = {
+  Aves:['🐦','Vogels'], Plantae:['🌿','Planten'], Insecta:['🦋','Insecten'], Fungi:['🍄','Paddenstoelen'],
+  Mammalia:['🦊','Zoogdieren'], Reptilia:['🦎','Reptielen'], Amphibia:['🐸','Amfibieën'],
+  Arachnida:['🕷️','Spinachtigen'], Mollusca:['🐌','Weekdieren'], Animalia:['🐾','Overige dieren']
+};
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let dierMarkers = [];
+const zichtbaar = new Set(Object.keys(GROEPEN));
+
+async function haalWaarnemingen() {
+  const vanaf = new Date(Date.now() - DAGEN*864e5).toISOString().slice(0,10);
+  const url = 'https://api.inaturalist.org/v1/observations?' + new URLSearchParams({
+    nelat:BOS_VAK.noord, nelng:BOS_VAK.oost, swlat:BOS_VAK.zuid, swlng:BOS_VAK.west,
+    d1:vanaf, locale:'nl', per_page:200, order_by:'observed_on', order:'desc',
+    acc_below_or_unknown:100, geoprivacy:'open', verifiable:'true'
+  });
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return (await r.json()).results || [];
+}
+
+function dierPopup(o) {
+  const t = o.taxon || {}, naam = t.preferred_common_name || t.name || 'Onbekend';
+  const f = o.photos && o.photos[0];
+  const fotoOk = f && f.license_code && f.url;       // alleen foto's met een vrije licentie tonen
+  const datum = o.observed_on ? new Date(o.observed_on).toLocaleDateString('nl-NL', { day:'numeric', month:'long' }) : '';
+  return (fotoOk ? `<img class="dier-foto" src="${esc(f.url.replace('square','medium'))}" alt="${esc(naam)}">` : '') +
+    `<h3>${esc(naam)}</h3>` +
+    (t.preferred_common_name && t.name ? `<p><i>${esc(t.name)}</i></p>` : '') +
+    (datum ? `<p>📅 Gezien op ${esc(datum)}</p>` : '') +
+    (o.user ? `<p>👤 ${esc(o.user.login)}</p>` : '') +
+    (fotoOk ? `<p class="dier-bron">Foto: ${esc(f.attribution)}</p>` : '') +
+    `<a class="dier-link" href="https://www.inaturalist.org/observations/${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Bekijk op iNaturalist ↗</a>`;
+}
+
+function toonWaarnemingen(lijst) {
+  dierMarkers.forEach(m => m.marker.remove()); dierMarkers = [];
+  const tellers = {};
+  for (const o of lijst) {
+    if (!o.geojson || !o.geojson.coordinates) continue;
+    const groep = GROEPEN[(o.taxon || {}).iconic_taxon_name] ? o.taxon.iconic_taxon_name : 'Animalia';
+    tellers[groep] = (tellers[groep] || 0) + 1;
+    const el = document.createElement('div');
+    el.className = 'dier'; el.textContent = GROEPEN[groep][0];
+    const popup = new maplibregl.Popup({ offset: 14 }).setHTML(dierPopup(o));
+    const marker = new maplibregl.Marker({ element: el }).setLngLat(o.geojson.coordinates).setPopup(popup).addTo(map);
+    dierMarkers.push({ marker, el, groep });
+  }
+  const chips = document.getElementById('dieren-chips'); chips.innerHTML = '';
+  for (const g of Object.keys(tellers)) {
+    const b = document.createElement('button');
+    b.textContent = `${GROEPEN[g][0]} ${GROEPEN[g][1]} (${tellers[g]})`;
+    b.onclick = () => { zichtbaar.has(g) ? zichtbaar.delete(g) : zichtbaar.add(g); b.classList.toggle('uit', !zichtbaar.has(g)); filterDieren(); };
+    chips.appendChild(b);
+  }
+  filterDieren();
+  document.getElementById('dieren-status').textContent = lijst.length
+    ? `${lijst.length} waarnemingen in de afgelopen ${DAGEN} dagen. Tik op een icoontje!`
+    : `Geen waarnemingen gevonden in de afgelopen ${DAGEN} dagen.`;
+}
+function filterDieren() { for (const m of dierMarkers) m.el.style.display = zichtbaar.has(m.groep) ? '' : 'none'; }
+
+map.on('load', async () => {
+  try { toonWaarnemingen(await haalWaarnemingen()); }
+  catch (e) { document.getElementById('dieren-status').textContent = 'De waarnemingen konden nu niet geladen worden. Probeer het later nog eens.'; console.warn(e); }
+});
 
 /* ---------- microscoop: van blad tot cel ---------- */
 const svg = document.getElementById('mic-svg'), slider = document.getElementById('mic-slider');
