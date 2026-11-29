@@ -29,3 +29,5 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - Mobiel: de knoppen staan in een scrollbare balk onderaan; "Wie zagen we?" is een knop die een paneel opent, dus niets ligt meer over elkaar.
 - Schotse hooglanders grazen in het Schinkelbos; eendjes zijn kleiner.
 - "Soorten uit de omgeving": meest gemelde soorten van waarneming.nl (Observation.org) via GBIF, per vak van 5 × 5 km.
+
+- Knop "🐂 Schinkelbos" vliegt direct naar het Schinkelbos (hoort bij het Amsterdamse Bos).
