@@ -365,6 +365,7 @@ map.on('load', async () => {
 });
 
 function toonBoom(p, lngLat) {
+  if (window.BosApp && BosApp.log) BosApp.log('boom_klik', null);
   const html = `<h3>${p.bijzonder ? '⭐ ' : ''}${p.naam}</h3>` +
     (p.soort && p.soort !== p.naam ? `<p><i>${p.soort}</i></p>` : '') +
     `<p>📏 Hoogte: ${p.schatting ? 'ongeveer ' : ''}${Math.round(p.hoogte)} m</p>` +
@@ -767,5 +768,6 @@ map.once('load', () => toonTip('🖐️ Kies "Rondkijken" om met slepen rond te 
 <script src="tijd.js"></script>
 <script src="app.js"></script>
 <script src="editor.js"></script>
+<script src="gebruik.js"></script>
 </body>
 </html>

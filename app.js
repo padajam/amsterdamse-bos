@@ -42,6 +42,7 @@
       <div id="start-kaart">
         <div class="logo">🌲</div><h1 id="start-titel"></h1>
         <p id="start-tekst"></p>
+        <p class="privacy">We tellen anoniem welke onderdelen worden gebruikt. Zonder namen, IP-adressen of cookies.</p>
         <div id="start-keuze">
           <button class="groot-knop hoofd" id="start-gast">🥾 Verder als gast</button>
           <button class="groot-knop" id="start-editor">🔑 Inloggen als editor</button>
@@ -175,7 +176,7 @@
         }
         const r = await fetch(URL_ + '/rest/v1/feedback', { method: 'POST', headers: koppen(sessie && sessie.token, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify(rij) });
         if (!r.ok) throw new Error('Versturen is niet gelukt. Probeer het later nog eens.');
-        m.textContent = 'Bedankt! Je feedback is verstuurd. 🌱';
+        m.textContent = 'Bedankt! Je feedback is verstuurd. 🌱'; if (window.BosApp && BosApp.log) BosApp.log('feedback_verstuurd', null);
       }
       $('fb-kaart').reset(); setTimeout(sluitFormulier, 1800);
     } catch (e) { m.className = 'melding fout'; m.textContent = e.message; knop.disabled = false; }

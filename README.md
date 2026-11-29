@@ -64,3 +64,9 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - Na inloggen verschijnt bovenin een knop "✏️ Editor-pagina openen". Daar kun je (tab **Teksten**) de teksten van het startscherm, de bosiconen en de kaartlabels van Boswinkel en Bloesempark aanpassen, en per tekst terugzetten naar de standaard.
 - Tab **Feedback** is de backlog: feedback staat in mapjes: Inbox, Doorgezonden, Archief en Prullenbak. Per punt kies je Doorzenden, Archiveren of Weggooien (uit de prullenbak kun je definitief verwijderen). In de map Doorgezonden kopieer je alles voor Claude met één knop. Voer daarvoor `supabase/migratie-mappen.sql` uit., open bijlagen en spring naar de aangewezen plek op de kaart.
 - Eenmalig: voer ook `supabase/setup-teksten.sql` uit in Supabase (na `setup.sql`).
+
+### Editor-menu en rapportage
+- De editor-pagina heeft links een menu: **Rapportage**, **Teksten** (startscherm, bosiconen, kaartlabels), **Feedback** (mappen) en uitloggen. Op een telefoon open je het menu met ☰.
+- **Rapportage** toont bezoeken per dag, apparaten, donkere modus en wat bezoekers aanklikken (zoomniveaus, plekken, bosiconen, seizoenen, microscoop enzovoort). Alles is anoniem en wordt standaard zonder editors geteld.
+- Eenmalig: voer `supabase/setup-rapport.sql` uit in Supabase. Zonder dat meet de app niets en blijft de rapportage leeg.
+- Privacy: er worden geen namen, IP-adressen of cookies bewaard, alleen een willekeurig bezoeknummer. Bezoekers met "Do Not Track" worden niet gemeten. Laat een privacyfunctionaris van de gemeente meekijken voordat dit live gaat.
