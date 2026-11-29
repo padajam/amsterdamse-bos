@@ -238,6 +238,8 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="bomen-data.js"></script>
 <script src="soorten-data.js"></script>
+<script src="supabase-config.js"></script>
+<script src="teksten.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script>
 /* ---------- niveaus: van landschap tot microscopisch ---------- */
@@ -409,13 +411,19 @@ const ICONEN = [
     tekst:'Een opvallende vlinder met vier oogvlekken op de vleugels. Je ziet hem op bloemen, distels en struiken, van het voorjaar tot in de herfst. Op de kaart fladderen er een paar rond de Boswinkel en het Bloesempark, alleen overdag en in het warme seizoen. (Algemene kennis; geen eigen pagina op amsterdamsebos.nl gevonden.)',
     bron:'Amsterdamse Bos – Insecten', url:'https://www.amsterdamsebos.nl/natuur/natuur-amsterdamse/insecten/' }
 ];
-document.getElementById('iconen').innerHTML = ICONEN.map(c => `<article class="icoon"><div class="groot">${c.emoji}</div><h4>${c.naam}</h4><div class="meta">${c.meta}</div><p>${c.tekst}</p><div class="meta">Bron: <a href="${c.url}" target="_blank" rel="noopener">${c.bron}</a></div><button data-icoon="${c.id}">📍 Zoek op de kaart</button></article>`).join('');
-document.querySelectorAll('#iconen button[data-icoon]').forEach(b => b.addEventListener('click', () => {
-  const p = (window.bosIconen || {})[b.dataset.icoon];
+function renderIconen() {
+  const T = window.BosTeksten;
+  document.getElementById('iconen').innerHTML = ICONEN.map(c => `<article class="icoon"><div class="groot">${c.emoji}</div><h4>${T.esc(T.get('icoon.' + c.id + '.naam'))}</h4><div class="meta">${T.esc(T.get('icoon.' + c.id + '.meta'))}</div><p>${T.esc(T.get('icoon.' + c.id + '.tekst'))}</p><div class="meta">Bron: <a href="${c.url}" target="_blank" rel="noopener">${c.bron}</a></div><button data-icoon="${c.id}">📍 Zoek op de kaart</button></article>`).join('');
+  document.querySelectorAll('#iconen button[data-icoon]').forEach(b => b.addEventListener('click', () => zoekIcoon(b.dataset.icoon)));
+}
+BosTeksten.bijWijziging(renderIconen);
+function zoekIcoon(id) {
+  const p = (window.bosIconen || {})[id];
   sluitBlad();
   if (p && p.lon) map.flyTo({ center: [p.lon, p.lat], zoom: 18.6, pitch: 60, duration: 2500 });
   else toonTip('Dit dier is nog niet op de kaart geplaatst (wacht tot de kaart geladen is).');
-}));
+}
+renderIconen();
 
 /* ---------- niveau-indicator en snelknoppen ---------- */
 let huidig;
@@ -711,7 +719,9 @@ document.getElementById('bloesem-knop').addEventListener('click', () => {
   map.flyTo({ center:[4.834497, 52.304094], zoom:17.2, pitch:60, bearing:20, duration:3500 });
 });
 { const el = document.createElement('div'); el.id = 'bloesem-label'; el.className = 'wegwijzer'; el.textContent = '🌸 Bloesempark';
-  const popup = new maplibregl.Popup({ offset: 14 }).setHTML('<b>🌸 Bloesempark</b><br>Zo’n 400 Japanse kersenbomen, in 2000 geschonken door de Japanese Women’s Club. Elke boom heeft een vrouwennaam. De bloei is half maart tot begin april: kies in 🗓️ Seizoen &amp; tijd een datum in die tijd. Meer op <a href="https://www.amsterdamsebos.nl/cherry-blossom-park/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.');
+  const bloesemHtml = () => '<b>🌸 Bloesempark</b><br>' + BosTeksten.esc(BosTeksten.get('plek.bloesempark.tekst')) + ' <a href="https://www.amsterdamsebos.nl/cherry-blossom-park/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.';
+  const popup = new maplibregl.Popup({ offset: 14 }).setHTML(bloesemHtml());
+  BosTeksten.bijWijziging(() => popup.setHTML(bloesemHtml()));
   new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] }).setLngLat([4.834497, 52.304094]).setPopup(popup).addTo(map);
   const toon = () => { const z = map.getZoom(); el.style.display = z >= 13.5 && z < 19.3 ? '' : 'none'; }; map.on('zoom', toon); toon(); }
 document.getElementById('boswinkel-knop').addEventListener('click', () => {
@@ -719,7 +729,9 @@ document.getElementById('boswinkel-knop').addEventListener('click', () => {
 });
 { // wegwijzer bij het bezoekerscentrum
   const el = document.createElement('div'); el.id = 'boswinkel-label'; el.textContent = '🏠 De Boswinkel';
-  const popup = new maplibregl.Popup({ offset: 14 }).setHTML('<b>🏠 De Boswinkel</b><br>Het bezoekerscentrum bij de hoofdingang (Bosbaanweg 5). Een houten gebouw dat lijkt op een molshoop. Hier vind je kaarten, wandelroutes en tentoonstellingen. Kijk voor de openingstijden op <a href="https://www.amsterdamsebos.nl/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.');
+  const winkelHtml = () => '<b>🏠 De Boswinkel</b><br>' + BosTeksten.esc(BosTeksten.get('plek.boswinkel.tekst')) + ' <a href="https://www.amsterdamsebos.nl/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.';
+  const popup = new maplibregl.Popup({ offset: 14 }).setHTML(winkelHtml());
+  BosTeksten.bijWijziging(() => popup.setHTML(winkelHtml()));
   new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] }).setLngLat([4.854973, 52.327431]).setPopup(popup).addTo(map);
   const toon = () => { const z = map.getZoom(); el.style.display = z >= 13.5 && z < 19.3 ? '' : 'none'; };
   map.on('zoom', toon); toon();
@@ -753,7 +765,7 @@ map.once('load', () => toonTip('🖐️ Kies "Rondkijken" om met slepen rond te 
 <script src="microscoop.js"></script>
 <script src="wereld.js"></script>
 <script src="tijd.js"></script>
-<script src="supabase-config.js"></script>
 <script src="app.js"></script>
+<script src="editor.js"></script>
 </body>
 </html>

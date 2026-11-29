@@ -40,8 +40,8 @@
     const s = maak('div', { id: 'start' });
     s.innerHTML = `<button class="rond thema-knop" id="start-thema">🌙</button>
       <div id="start-kaart">
-        <div class="logo">🌲</div><h1>Amsterdamse Bos</h1>
-        <p>Ontdek het Bos in 3D, van het hele landschap tot onder de microscoop.</p>
+        <div class="logo">🌲</div><h1 id="start-titel"></h1>
+        <p id="start-tekst"></p>
         <div id="start-keuze">
           <button class="groot-knop hoofd" id="start-gast">🥾 Verder als gast</button>
           <button class="groot-knop" id="start-editor">🔑 Inloggen als editor</button>
@@ -55,6 +55,8 @@
         </form>
       </div>`;
     document.body.appendChild(s);
+    const vul = () => { const T = window.BosTeksten; if (!T) return; $('start-titel').textContent = T.get('start.titel'); $('start-tekst').textContent = T.get('start.tekst'); };
+    vul(); if (window.BosTeksten) BosTeksten.bijWijziging(vul);
     $('start-thema').addEventListener('click', () => zetDonker(!document.body.classList.contains('donker'), true));
     $('start-gast').addEventListener('click', () => ga('gast'));
     $('start-editor').addEventListener('click', () => { $('start-keuze').style.display = 'none'; $('start-inlog').classList.add('open'); $('in-email').focus(); if (!INGESTELD) { $('in-melding').textContent = 'Let op: inloggen is nog niet ingesteld (zie README, Supabase).'; $('in-melding').className = 'melding fout'; } });
@@ -73,7 +75,7 @@
   function zetRol() {
     const chip = $('editor-chip'), b = $('rol-knop');
     const isEditor = !!(sessie && sessie.editor);
-    chip.classList.toggle('open', isEditor); if (isEditor) chip.textContent = '✏️ Editor: ' + sessie.naam + ' · bewerkpagina volgt';
+    chip.classList.toggle('open', isEditor); if (isEditor) chip.textContent = '✏️ Editor-pagina openen (' + sessie.naam + ')';
     b.textContent = isEditor ? '🚪' : '👤'; b.setAttribute('aria-label', isEditor ? 'Uitloggen' : 'Inloggen als editor');
   }
 
@@ -84,7 +86,7 @@
     const th = maak('button', { className: 'rond thema-knop', title: 'Donkere modus' }, '🌙');
     const rol = maak('button', { className: 'rond', id: 'rol-knop', title: 'Account' }, '👤');
     x.append(fb, th, rol); document.body.appendChild(x);
-    document.body.appendChild(maak('div', { id: 'editor-chip' }));
+    const chip = maak('button', { id: 'editor-chip' }); chip.addEventListener('click', () => window.BosEditor && BosEditor.open()); document.body.appendChild(chip);
     th.addEventListener('click', () => zetDonker(!document.body.classList.contains('donker'), true));
     rol.addEventListener('click', () => { if (sessie && sessie.editor) uitloggen(); else { sessionStorage.removeItem('bos-start'); $('start').classList.remove('weg'); $('start-editor').click(); } });
     fb.addEventListener('click', startWijzen);
@@ -185,6 +187,6 @@
     if (sessionStorage.getItem('bos-start') || (sessie && sessie.editor)) { $('start').classList.add('weg'); }
     zetRol();
   }
-  window.BosApp = { omgeving, zetDonker };
+  window.BosApp = { omgeving, zetDonker, sessie: () => sessie, koppen, url: URL_, uitloggen, ingesteld: INGESTELD };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
