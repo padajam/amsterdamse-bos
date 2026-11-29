@@ -129,6 +129,7 @@
   <button data-niveau="detail">🔍 Eén boom</button>
   <button data-niveau="micro">🔬 Microscoop</button>
   <button id="wandel">🥾 Wandel in het Bos</button>
+  <button id="schinkel">🐂 Schinkelbos</button>
 </div>
 
 <div id="legenda" class="kaart">
@@ -582,6 +583,10 @@ window.addEventListener('pointermove', e => {
 const klaar = e => { if (sleep && e.pointerId === sleep.id) { sleep = null; kaartEl.classList.remove('slepen'); } };
 window.addEventListener('pointerup', klaar); window.addEventListener('pointercancel', klaar);
 
+// naar het Schinkelbos (hoort bij het Amsterdamse Bos)
+document.getElementById('schinkel').addEventListener('click', () => {
+  map.flyTo({ center:[4.8082, 52.2996], zoom:16.8, pitch:60, bearing:-20, duration:3500 });
+});
 // wandel in het bos: vlieg naar een plek in het bos en kijk vanaf de grond rond
 document.getElementById('wandel').addEventListener('click', () => {
   let plek = [4.8345, 52.3185];

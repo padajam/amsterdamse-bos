@@ -18,7 +18,7 @@
   const BB = { z: 52.275, w: 4.775, n: 52.350, o: 4.885 };
   const BB_TXT = `${BB.z},${BB.w},${BB.n},${BB.o}`;
   const BUFFER_M = 100;                     // gebouwen blijven staan tot zoveel meter buiten het bos
-  const SCHINKEL = { lon: 4.8078, lat: 52.2991, dlon: 0.0060, dlat: 0.0035 };   // alleen als reserve, als geen enkele bron de grens kent
+  const SCHINKEL = { lon: 4.8082, lat: 52.2996, dlon: 0.0085, dlat: 0.0036 };   // middelpunt volgens Google Maps; alleen als reserve, als geen enkele bron de grens kent
   const DAG = 864e5;
 
   const DEM_TEGELS = window.DEM_TEGELS || ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
@@ -280,7 +280,8 @@
       if (w.schinkel.length) bosExtra = w.schinkel;
       else if (grensBekend && bosPlaats) {
         const { lon, lat, dlon, dlat } = SCHINKEL;
-        bosExtra = [[[[lon - dlon, lat - dlat], [lon + dlon, lat - dlat], [lon + dlon, lat + dlat], [lon - dlon, lat + dlat], [lon - dlon, lat - dlat]]]];
+        const ring = []; for (let i = 0; i < 16; i++) { const h = i / 16 * 2 * Math.PI; ring.push([lon + Math.cos(h) * dlon, lat + Math.sin(h) * dlat]); } ring.push(ring[0]);
+        bosExtra = [[ring]];                    // een ovaal rond het middelpunt
       }
     }
     tekenGrens(); haalExtraWaarnemingen().catch(e => console.warn(e));
