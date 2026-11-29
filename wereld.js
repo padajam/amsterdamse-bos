@@ -50,16 +50,17 @@
     const rond = (px, py, rad, vul) => { x.fillStyle = vul; for (const ox of [-128, 0, 128]) for (const oy of [-128, 0, 128]) { x.beginPath(); x.arc(px + ox, py + oy, rad, 0, 6.283); x.fill(); } };
     const streep = (x1, y1, x2, y2, kleur, br) => { x.strokeStyle = kleur; x.lineWidth = br; x.lineCap = 'round'; for (const ox of [-128, 0, 128]) for (const oy of [-128, 0, 128]) { x.beginPath(); x.moveTo(x1 + ox, y1 + oy); x.lineTo(x2 + ox, y2 + oy); x.stroke(); } };
     if (soort === 'gras') {
-      x.fillStyle = kl(1.07); x.fillRect(0, 0, 128, 64); x.fillStyle = kl(0.93); x.fillRect(0, 64, 128, 64);                       // maaistrepen
-      for (let i = 0; i < 34; i++) {                                                                                           // graspolletjes: kleine V-tjes
+      x.fillStyle = kl(1.1); x.fillRect(0, 0, 128, 64); x.fillStyle = kl(0.9); x.fillRect(0, 64, 128, 64);                       // maaistrepen
+      for (let i = 0; i < 70; i++) {                                                                                           // graspolletjes: kleine V-tjes
         const px = 6 + rnd(i, 31) * 116, py = 8 + rnd(i, 32) * 112, h = 3.5 + rnd(i, 33) * 3, d = kl(0.78, 0.9);
         streep(px - 2, py, px - 1, py - h, d, 1.5); streep(px, py, px, py - h - 1.5, d, 1.5); streep(px + 2, py, px + 1, py - h, d, 1.5);
       }
+      for (let i = 0; i < 160; i++) { rond(rnd(i, 43) * 128, rnd(i, 44) * 128, 0.9 + rnd(i, 45) * 1.2, kl(i % 2 ? 1.18 : 0.8, 0.55)); }
       for (let i = 0; i < 9; i++) { const px = rnd(i, 41) * 128, py = rnd(i, 42) * 128; rond(px, py, 1.7, i % 2 ? '#ffffff' : '#ffe27a'); }          // bloempjes
     } else if (soort === 'bos') {
       x.fillStyle = kl(1); x.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < 22; i++) { const px = rnd(i, 51) * 128, py = rnd(i, 52) * 128, rad = 5 + rnd(i, 53) * 4; rond(px, py, rad, kl(0.84, 0.75)); rond(px - rad * 0.3, py - rad * 0.3, rad * 0.45, kl(1.14, 0.7)); }
-      for (let i = 0; i < 40; i++) streep(rnd(i, 54) * 128, rnd(i, 55) * 128, rnd(i, 54) * 128 + 3, rnd(i, 55) * 128 - 3, kl(1.2, 0.6), 1.3);
+      for (let i = 0; i < 40; i++) { const px = rnd(i, 51) * 128, py = rnd(i, 52) * 128, rad = 5 + rnd(i, 53) * 4; rond(px, py, rad, kl(0.92, 0.55)); rond(px - rad * 0.3, py - rad * 0.3, rad * 0.45, kl(1.2, 0.8)); }
+      for (let i = 0; i < 60; i++) streep(rnd(i, 54) * 128, rnd(i, 55) * 128, rnd(i, 54) * 128 + 3, rnd(i, 55) * 128 - 3, kl(1.2, 0.6), 1.3);
     } else {                                                                                                                   // water
       x.fillStyle = kl(1); x.fillRect(0, 0, 128, 128);
       for (let rij = 0; rij < 8; rij++) { const y0 = 8 + rij * 16, o = rij % 2 ? 32 : 0; x.strokeStyle = 'rgba(255,255,255,0.5)'; x.lineWidth = 1.8; x.lineCap = 'round';
@@ -422,6 +423,11 @@
       const filter = ['==', ['get', 'soort'], s];
       [[-1, [2.2, 0.55]], [1, [1.6, 0.6]]].forEach(([z, dash]) => map.addLayer({ id: 'pad-steen-' + s + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter, minzoom: 15.5, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#f7ebcb', 'line-dasharray': dash, 'line-offset': breed(0.34 * z * f, 14 * z * f), 'line-width': breed(0.46 * f, 21 * f) } }, voor));
     }
+    for (const [s, kor, gl] of [['pad', '#7a5c30', '#fff6dc'], ['zand', '#6e5530', '#fff1cf']]) {     // kiezeltjes en glans op de stenen
+      const filter = ['==', ['get', 'soort'], s];
+      map.addLayer({ id: 'pad-kiezel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kor, 'line-opacity': 0.55, 'line-dasharray': [0.05, 1.1], 'line-width': breed(0.25, 10), 'line-translate': [1, -1] } }, voor);
+      map.addLayer({ id: 'pad-gloed-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': gl, 'line-opacity': 0.6, 'line-dasharray': [0.05, 1.7], 'line-width': breed(0.2, 8), 'line-translate': [-2, 1] } }, voor);
+    }
     for (const [s, kl] of [['fiets', ['#8a4f3b', '#f4b79c']]]) {
       const filter = ['==', ['get', 'soort'], s];
       map.addLayer({ id: 'pad-korrel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[0], 'line-opacity': 0.5, 'line-dasharray': [0.05, 1.4], 'line-width': breed(0.3, 11), 'line-translate': [1, -1] } }, voor);
@@ -712,8 +718,9 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
              mix(mix(hb(i + vec3(0,0,1)), hb(i + vec3(1,0,1)), f.x), mix(hb(i + vec3(0,1,1)), hb(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 { float a = vn(vBlad * 5.0), b = vn(vBlad * 13.0), c = vn(vBlad * 28.0);
-  float blad = smoothstep(0.35, 0.75, b * 0.6 + c * 0.4);
-  diffuseColor.rgb *= 0.74 + 0.5 * blad + 0.12 * (a - 0.5);
+  float d = vn(vBlad * 48.0);
+  float blad = smoothstep(0.3, 0.72, b * 0.55 + c * 0.45);
+  diffuseColor.rgb *= 0.58 + 0.78 * blad + 0.25 * (a - 0.5) - 0.18 * smoothstep(0.7, 0.9, d);
   diffuseColor.rgb += vec3(0.06, 0.1, 0.0) * smoothstep(0.78, 0.95, c); }`);
     };
     const kroon = maak(kroonGeo, MAX_BOMEN, kroonMat), stam = maak(stamGeo, MAX_BOMEN);
