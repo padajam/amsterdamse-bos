@@ -62,6 +62,12 @@
     #map.kijken, #map.kijken .maplibregl-canvas { cursor:grab; }
     #map.kijken.slepen, #map.kijken.slepen .maplibregl-canvas { cursor:grabbing; }
     @media (max-width:600px) { #stand { top:auto; bottom:12px; } #tip { top:12px; } }
+    /* maquette-effect: scherp in het midden, zacht aan de randen als de kaart gekanteld is */
+    .tilt { position:absolute; left:0; right:0; pointer-events:none; opacity:0; transition:opacity .5s;
+      -webkit-backdrop-filter:blur(2.5px); backdrop-filter:blur(2.5px); }
+    #tilt-boven { top:0; height:24%; -webkit-mask-image:linear-gradient(#000,transparent); mask-image:linear-gradient(#000,transparent); }
+    #tilt-onder { bottom:0; height:22%; -webkit-mask-image:linear-gradient(transparent,#000); mask-image:linear-gradient(transparent,#000); }
+    body.gekanteld .tilt { opacity:1; }
     @media (max-width:600px) { #legenda { display:none; } }
   </style>
 </head>
@@ -69,6 +75,7 @@
 <div id="map"></div>
 
 
+<div id="tilt-boven" class="tilt"></div><div id="tilt-onder" class="tilt"></div>
 <div id="stand" class="kaart">
   <button id="stand-kaart" class="actief">🗺️ Kaart</button>
   <button id="stand-kijken">👀 Rondkijken</button>
@@ -121,6 +128,7 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="bomen-data.js"></script>
+<script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script>
 /* ---------- niveaus: van landschap tot microscopisch ---------- */
 const NIVEAUS = [
@@ -185,9 +193,10 @@ function maakBomen(data) {
 const map = new maplibregl.Map({
   container: 'map',
   style: 'https://tiles.openfreemap.org/styles/liberty',
-  center: [4.835, 52.319], zoom: 12, pitch: 20, bearing: -10, maxZoom: 20.5, maxPitch: 85
+  center: [4.835, 52.319], zoom: 12, pitch: 20, bearing: -10, maxZoom: 20.5, maxPitch: 85, antialias: true
 });
 map.addControl(new maplibregl.NavigationControl());
+map.on('pitch', () => document.body.classList.toggle('gekanteld', map.getPitch() > 40));
 map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }));
 
 let bomen;
@@ -211,33 +220,18 @@ map.on('load', async () => {
   map.addLayer({ id:'stippen', type:'circle', source:'punten',
     paint:{
       'circle-color':['get','kleur'],
-      'circle-radius':['interpolate',['linear'],['zoom'],13,2,16,5,18,8],
+      'circle-radius':['interpolate',['linear'],['zoom'],13,2,16,5,18,12],
       'circle-stroke-color':'#fff', 'circle-stroke-width':1,
       'circle-stroke-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,17,0.9,18,0],
       'circle-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,17,0.9,18,0]
     }});
-  // niveau 3+: 3D-bomen met stam en kroon
-  map.addLayer({ id:'stam', type:'fill-extrusion', source:'stammen', minzoom:15,
-    paint:{ 'fill-extrusion-color':'#8d6e63', 'fill-extrusion-base':['get','basis'], 'fill-extrusion-height':['get','top'] }});
-  map.addLayer({ id:'kroon', type:'fill-extrusion', source:'kronen', minzoom:15,
-    paint:{ 'fill-extrusion-color':['get','kleur'], 'fill-extrusion-base':['get','basis'],
-            'fill-extrusion-height':['get','top'], 'fill-extrusion-opacity':0.92 }});
-
-  // bomen in bosgebieden (worden bij het inzoomen gegenereerd, zie "bosgebieden" verderop)
-  const leeg = { type:'FeatureCollection', features:[] };
-  map.addSource('woud-stammen', { type:'geojson', data: leeg });
-  map.addSource('woud-kronen', { type:'geojson', data: leeg });
-  map.addLayer({ id:'woud-stam', type:'fill-extrusion', source:'woud-stammen', minzoom:16,
-    paint:{ 'fill-extrusion-color':'#8d6e63', 'fill-extrusion-base':['get','basis'], 'fill-extrusion-height':['get','top'] }}, 'stam');
-  map.addLayer({ id:'woud-kroon', type:'fill-extrusion', source:'woud-kronen', minzoom:16,
-    paint:{ 'fill-extrusion-color':['get','kleur'], 'fill-extrusion-base':['get','basis'],
-            'fill-extrusion-height':['get','top'], 'fill-extrusion-opacity':0.92 }}, 'stam');
+  // de 3D-bomen zelf worden getekend in wereld.js; deze onzichtbare stippen blijven om op bomen te kunnen tikken
 
   map.on('click', e => {
-    const f = map.queryRenderedFeatures(e.point, { layers:['kroon','stam','stippen'] })[0];
+    const f = map.queryRenderedFeatures(e.point, { layers:['stippen'] })[0];
     if (f) toonBoom(f.properties, e.lngLat);
   });
-  for (const l of ['kroon','stam','stippen']) {
+  for (const l of ['stippen']) {
     map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer');
     map.on('mouseleave', l, () => map.getCanvas().style.cursor = '');
   }
@@ -366,12 +360,12 @@ function toonWaarnemingen(lijst) {
 function filterDieren() { for (const m of dierMarkers) m.el.style.display = zichtbaar.has(m.groep) ? '' : 'none'; }
 
 map.on('load', async () => {
-  try { const lijst = await haalWaarnemingen(); updateWoud(); toonWaarnemingen(lijst); }
+  try { const lijst = await haalWaarnemingen(); toonWaarnemingen(lijst); }
   catch (e) { document.getElementById('dieren-status').textContent = 'De waarnemingen konden nu niet geladen worden. Probeer het later nog eens.'; console.warn(e); }
+  finally { if (window.grensKlaar) window.grensKlaar(); }
 });
 
 /* ---------- bosgebieden: 3D-bomen overal waar bos is ---------- */
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
 const ZOEKVAK = '52.26,4.76,52.36,4.91';          // ruim om het Amsterdamse Bos heen, wordt daarna bijgesneden
 let bosVlakken = [];                              // { ringen:[[[lon,lat],...]], bbox:[w,s,e,n] }
 const woudStatus = t => { const e = document.getElementById('woud-status'); if (e) e.textContent = t; };
@@ -421,58 +415,7 @@ function inBosGrens(x, y) {                         // binnen het gebied Amsterd
   return polys ? polys.some(p => inRingen(x, y, p)) : true;
 }
 
-async function laadBosgebieden() {
-  woudStatus('Bos wordt geladen…');
-  const q = `[out:json][timeout:60];(way["natural"="wood"](${ZOEKVAK});way["landuse"="forest"](${ZOEKVAK});` +
-            `rel["natural"="wood"](${ZOEKVAK});rel["landuse"="forest"](${ZOEKVAK}););out geom;`;
-  const r = await fetch(OVERPASS, { method:'POST', body:'data=' + encodeURIComponent(q) });
-  if (!r.ok) throw new Error('Overpass HTTP ' + r.status);
-  const els = (await r.json()).elements || [];
-  bosVlakken = [];
-  for (const el of els) {
-    if (el.type === 'way' && el.geometry && el.geometry.length > 3) bosVlakken.push(maakVlak([el.geometry.map(p => [p.lon, p.lat])]));
-    else if (el.type === 'relation') { const ringen = ringenVanRelatie(el); if (ringen.length) bosVlakken.push(maakVlak(ringen)); }
-  }
-  woudStatus(bosVlakken.length ? '' : 'Geen bosgebieden gevonden.');
-  updateWoud();
-}
-
-const MAX_BOMEN = 6000;
-function updateWoud() {
-  const bron = map.getSource('woud-kronen');
-  if (!bron) return;
-  const kronen = [], stammen = [];
-  if (bosVlakken.length && map.getZoom() >= 16) {
-    const b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
-    const lat0 = 52.31, mLat = 111320, mLon = 111320 * Math.cos(lat0 * Math.PI / 180);
-    const breedte = (e - w) * mLon, hoogte = (n - s) * mLat;
-    const stap = Math.max(11, Math.sqrt(breedte * hoogte / MAX_BOMEN));   // meter tussen bomen; dunner als je ver uitzoomt
-    const dLat = stap / mLat, dLon = stap / mLon;
-    const vlakken = bosVlakken.filter(v => v.bbox[0] <= e && v.bbox[2] >= w && v.bbox[1] <= n && v.bbox[3] >= s);
-    for (let iy = Math.floor(s / dLat); iy <= Math.ceil(n / dLat) && kronen.length < MAX_BOMEN * 1.5; iy++) {
-      for (let ix = Math.floor(w / dLon); ix <= Math.ceil(e / dLon); ix++) {
-        const h = hash(ix + '_' + iy + '_' + Math.round(stap));
-        const x = (ix + 0.2 + ((h % 100) / 100) * 0.6) * dLon, y = (iy + 0.2 + (((h >>> 7) % 100) / 100) * 0.6) * dLat;
-        if (x < w || x > e || y < s || y > n) continue;
-        if (!vlakken.some(v => x >= v.bbox[0] && x <= v.bbox[2] && y >= v.bbox[1] && y <= v.bbox[3] && inRingen(x, y, v.ringen))) continue;
-        if (!inBosGrens(x, y)) continue;
-        const naald = (h >>> 14) % 5 === 0;
-        const hoogteBoom = (naald ? 14 : 11) + (h >>> 3) % 11;
-        const straal = Math.min(stap * 0.45, (naald ? 2.2 : 2.8) + ((h >>> 5) % 18) / 10);
-        const kleuren = naald ? ['#00695c', '#00796b'] : ['#43a047', '#388e3c', '#66bb6a', '#2e7d32', '#7cb342'];
-        const kleur = kleuren[(h >>> 9) % kleuren.length], stamH = hoogteBoom * 0.45;
-        stammen.push({ type:'Feature', properties:{ basis:0, top:stamH }, geometry:{ type:'Polygon', coordinates: zeshoek([x, y], 0.4) } });
-        kronen.push({ type:'Feature', properties:{ kleur, basis:stamH * 0.9, top:hoogteBoom }, geometry:{ type:'Polygon', coordinates: zeshoek([x, y], straal) } });
-      }
-    }
-  }
-  bron.setData({ type:'FeatureCollection', features:kronen });
-  map.getSource('woud-stammen').setData({ type:'FeatureCollection', features:stammen });
-}
-let woudTimer;
-map.on('moveend', () => { clearTimeout(woudTimer); woudTimer = setTimeout(updateWoud, 150); });
-map.on('load', () => laadBosgebieden().catch(e => { woudStatus('Het bos kon nu niet geladen worden.'); console.warn(e); }));
-
+/* de rest van de wereld (bos, paden, water, bankjes, eendjes) staat in wereld.js */
 
 /* ---------- rondkijken: slepen om rond te kijken, scrollen of knijpen om te zoomen ---------- */
 const kaartEl = document.getElementById('map'), tipEl = document.getElementById('tip');
@@ -583,5 +526,6 @@ function openMicroscoop(naald) {
 slider.addEventListener('input', updateMic);
 document.getElementById('mic-sluit').addEventListener('click', () => document.getElementById('microscoop').classList.remove('aan'));
 </script>
+<script src="wereld.js"></script>
 </body>
 </html>
