@@ -3,8 +3,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const maak = (tag, attrs, tekst) => { const e = document.createElement(tag); Object.assign(e, attrs || {}); if (tekst != null) e.textContent = tekst; return e; };
-  const STATUSSEN = ['nieuw', 'in behandeling', 'klaar', 'afgewezen'];
-  let feedback = [], filter = 'alle';
+  const MAPPEN = [{ status: 'nieuw', icoon: '📥', naam: 'Inbox' }, { status: 'doorgezonden', icoon: '📤', naam: 'Doorgezonden' }, { status: 'gearchiveerd', icoon: '🗄️', naam: 'Archief' }, { status: 'weggegooid', icoon: '🗑️', naam: 'Prullenbak' }];
+  let feedback = [], map_ = 'nieuw';
 
   async function api(pad, opties) {
     const A = window.BosApp, s = A.sessie();
@@ -75,28 +75,61 @@
     }
   }
 
-  /* ---------- feedback-backlog ---------- */
+  /* ---------- feedback-backlog (mappen) ---------- */
   async function laadFeedback(stil) {
     const doel = $('ed-feedback');
     if (!stil) doel.textContent = 'Laden…';
     try {
-      const r = await api('/rest/v1/feedback?select=*&order=aangemaakt.desc&limit=200');
-      if (!r.ok) throw new Error('Feedback ophalen lukte niet. Controleer of setup.sql is uitgevoerd en of je als editor bent toegevoegd.');
+      const r = await api('/rest/v1/feedback?select=*&order=aangemaakt.desc&limit=500');
+      if (!r.ok) throw new Error('Feedback ophalen lukte niet. Controleer of setup.sql en migratie-mappen.sql zijn uitgevoerd en of je als editor bent toegevoegd.');
       feedback = await r.json(); tekenFeedback();
     } catch (e) { doel.textContent = e.message; }
   }
+  async function zetStatus(f, status) {
+    const oud = { status: f.status, doorgezonden_op: f.doorgezonden_op };
+    const wijziging = { status }; if (status === 'doorgezonden') wijziging.doorgezonden_op = new Date().toISOString();
+    try {
+      const r = await api('/rest/v1/feedback?id=eq.' + encodeURIComponent(f.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(wijziging) });
+      if (!r.ok) throw new Error();
+      Object.assign(f, wijziging); tekenFeedback();
+    } catch (e) { Object.assign(f, oud); alert('Verplaatsen lukte niet. Is migratie-mappen.sql uitgevoerd?'); }
+  }
+  async function verwijder(f) {
+    if (!confirm('“' + f.titel + '” definitief verwijderen? Dit kan niet ongedaan worden gemaakt.')) return;
+    try { const r = await api('/rest/v1/feedback?id=eq.' + encodeURIComponent(f.id), { method: 'DELETE' }); if (!r.ok) throw new Error(); feedback = feedback.filter(x => x.id !== f.id); tekenFeedback(); }
+    catch (e) { alert('Verwijderen lukte niet.'); }
+  }
+  function voorClaude(lijst) {
+    const d = x => new Date(x).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
+    return '# Doorgezonden feedback Amsterdamse Bos (' + lijst.length + ')\n\n' + lijst.map((f, i) => {
+      const a = f.aangewezen, o = f.omgeving, r = ['## ' + (i + 1) + '. ' + f.titel, 'Van: ' + f.naam + ' · ' + d(f.aangemaakt) + (o && o.rol ? ' · ' + o.rol : ''), '', f.context];
+      if (a) r.push('', 'Aangewezen: ' + (a.element ? (a.element.tekst ? '“' + a.element.tekst + '” ' : '') + '(' + a.element.pad + ')' : '') + (a.lon ? ' · plek ' + a.lat + ', ' + a.lon : ''));
+      if (o) r.push('Omgeving: ' + ['zoom ' + o.zoom, o.niveau, o.donker ? 'donker' : 'licht', o.scherm, o.browser].filter(Boolean).join(' · '));
+      if (f.bijlage_pad) r.push('Bijlage: ja (open die in de editor)');
+      return r.join('\n');
+    }).join('\n\n---\n\n');
+  }
+  async function kopieer(tekst, knop) {
+    try { await navigator.clipboard.writeText(tekst); }
+    catch (e) { const t = maak('textarea', { value: tekst }); t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    const oud = knop.textContent; knop.textContent = 'Gekopieerd ✔ plak het in het gesprek met Claude'; setTimeout(() => { knop.textContent = oud; }, 3500);
+  }
   function tekenFeedback() {
     const doel = $('ed-feedback'); doel.textContent = '';
+    const aantal = m => feedback.filter(x => x.status === m.status).length;
     const nieuw = feedback.filter(f => f.status === 'nieuw').length; $('ed-aantal').textContent = nieuw ? '(' + nieuw + ' nieuw)' : '';
     const chips = maak('div', { className: 'ed-chips' });
-    for (const f of ['alle', ...STATUSSEN]) {
-      const n = f === 'alle' ? feedback.length : feedback.filter(x => x.status === f).length;
-      const b = maak('button', { type: 'button', className: f === filter ? 'actief' : '' }, f + ' (' + n + ')');
-      b.addEventListener('click', () => { filter = f; tekenFeedback(); }); chips.appendChild(b);
+    for (const m of MAPPEN) {
+      const b = maak('button', { type: 'button', className: m.status === map_ ? 'actief' : '' }, m.icoon + ' ' + m.naam + ' (' + aantal(m) + ')');
+      b.addEventListener('click', () => { map_ = m.status; tekenFeedback(); }); chips.appendChild(b);
     }
     doel.appendChild(chips);
-    const lijst = feedback.filter(f => filter === 'alle' || f.status === filter);
-    if (!lijst.length) doel.appendChild(maak('p', { className: 'ed-uitleg' }, 'Geen feedback in deze lijst.'));
+    const lijst = feedback.filter(f => f.status === map_);
+    if (map_ === 'doorgezonden' && lijst.length) {
+      const kb = maak('button', { type: 'button', className: 'groot-knop hoofd' }, '📋 Kopieer alle doorgezonden punten voor Claude');
+      kb.addEventListener('click', () => kopieer(voorClaude(lijst), kb)); doel.appendChild(kb);
+    }
+    if (!lijst.length) doel.appendChild(maak('p', { className: 'ed-uitleg' }, 'Deze map is leeg.'));
     for (const f of lijst) {
       const k = maak('article', { className: 'ed-fb' });
       k.appendChild(maak('h4', {}, f.titel));
@@ -104,8 +137,7 @@
       k.appendChild(maak('p', {}, f.context));
       const a = f.aangewezen;
       if (a) {
-        const t = maak('div', { className: 'ed-aang' }, '📍 ' + (a.element && a.element.tekst ? '“' + a.element.tekst + '” ' : '') + (a.element ? '(' + a.element.pad + ')' : '') + (a.lon ? ' · ' + a.lat + ', ' + a.lon : ''));
-        k.appendChild(t);
+        k.appendChild(maak('div', { className: 'ed-aang' }, '📍 ' + (a.element && a.element.tekst ? '“' + a.element.tekst + '” ' : '') + (a.element ? '(' + a.element.pad + ')' : '') + (a.lon ? ' · ' + a.lat + ', ' + a.lon : '')));
         if (a.lon && a.lat) { const b = maak('button', { type: 'button', className: 'groot-knop' }, '🗺️ Toon op de kaart'); b.addEventListener('click', () => { sluit(); const m = (typeof map !== 'undefined') ? map : null; if (m && m.flyTo) m.flyTo({ center: [a.lon, a.lat], zoom: Math.max(17, (f.omgeving && f.omgeving.zoom) || 17), duration: 2000 }); }); k.appendChild(b); }
       }
       const o = f.omgeving; if (o) k.appendChild(maak('div', { className: 'meta' }, ['zoom ' + o.zoom, o.niveau, o.donker ? 'donker' : 'licht', o.scherm].filter(Boolean).join(' · ')));
@@ -120,14 +152,14 @@
         });
         k.appendChild(b);
       }
-      const sel = maak('select', { className: 'ed-status', 'aria-label': 'Status' });
-      for (const s of STATUSSEN) { const op = maak('option', { value: s }, s); if (s === f.status) op.selected = true; sel.appendChild(op); }
-      sel.addEventListener('change', async () => {
-        const oud = f.status; f.status = sel.value;
-        try { const r = await api('/rest/v1/feedback?id=eq.' + encodeURIComponent(f.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ status: sel.value }) }); if (!r.ok) throw new Error(); tekenFeedback(); }
-        catch (e) { f.status = oud; sel.value = oud; }
-      });
-      k.appendChild(sel); doel.appendChild(k);
+      const acties = maak('div', { className: 'ed-acties' });
+      const knop = (tekst, fn, cls) => { const b = maak('button', { type: 'button', className: 'groot-knop ' + (cls || '') }, tekst); b.addEventListener('click', fn); acties.appendChild(b); };
+      if (f.status !== 'doorgezonden') knop('📤 Doorzenden', () => zetStatus(f, 'doorgezonden'), 'hoofd');
+      if (f.status !== 'gearchiveerd') knop('🗄️ Archiveren', () => zetStatus(f, 'gearchiveerd'));
+      if (f.status !== 'weggegooid') knop('🗑️ Weggooien', () => zetStatus(f, 'weggegooid'));
+      if (f.status !== 'nieuw') knop('↩️ Terug naar inbox', () => zetStatus(f, 'nieuw'));
+      if (f.status === 'weggegooid') knop('❌ Definitief verwijderen', () => verwijder(f));
+      k.appendChild(acties); doel.appendChild(k);
     }
   }
   window.BosEditor = { open, sluit };

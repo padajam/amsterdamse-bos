@@ -73,3 +73,6 @@ body.donker #ed-tabs button.actief, body.donker .ed-chips button.actief { backgr
 body.donker .ed-aang { background:#2a3a2d; } body.donker .ed-status { background:#101812; color:#e6f0e3; border-color:#3a4b3d; }
 body.donker .ed-badge { background:#9a7414; color:#fff; }
 @media (max-width:520px) { #ed-kop b { display:none; } #ed-kop { flex-wrap:nowrap; } #ed-tabs button { padding:10px 10px; font-size:14px; } }
+
+.ed-acties { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .ed-acties .groot-knop { margin:0; font-size:14px; min-height:46px; }
+@media (max-width:380px) { .ed-acties { grid-template-columns:1fr; } }
