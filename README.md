@@ -62,5 +62,5 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 
 ### Editor-pagina en feedback-backlog
 - Na inloggen verschijnt bovenin een knop "✏️ Editor-pagina openen". Daar kun je (tab **Teksten**) de teksten van het startscherm, de bosiconen en de kaartlabels van Boswinkel en Bloesempark aanpassen, en per tekst terugzetten naar de standaard.
-- Tab **Feedback** is de backlog: filter op status, zet de status (nieuw, in behandeling, klaar, afgewezen), open bijlagen en spring naar de aangewezen plek op de kaart.
+- Tab **Feedback** is de backlog: feedback staat in mapjes: Inbox, Doorgezonden, Archief en Prullenbak. Per punt kies je Doorzenden, Archiveren of Weggooien (uit de prullenbak kun je definitief verwijderen). In de map Doorgezonden kopieer je alles voor Claude met één knop. Voer daarvoor `supabase/migratie-mappen.sql` uit., open bijlagen en spring naar de aangewezen plek op de kaart.
 - Eenmalig: voer ook `supabase/setup-teksten.sql` uit in Supabase (na `setup.sql`).

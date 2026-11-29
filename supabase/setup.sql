@@ -14,7 +14,8 @@ create table if not exists public.feedback (
   aangewezen jsonb,
   omgeving jsonb,
   bijlage_pad text,
-  status text not null default 'nieuw' check (status in ('nieuw','in behandeling','klaar','afgewezen'))
+  doorgezonden_op timestamptz,
+  status text not null default 'nieuw' check (status in ('nieuw','doorgezonden','gearchiveerd','weggegooid'))
 );
 
 alter table public.editors enable row level security;
