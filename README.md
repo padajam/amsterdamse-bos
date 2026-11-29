@@ -31,3 +31,13 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - "Soorten uit de omgeving": meest gemelde soorten van waarneming.nl (Observation.org) via GBIF, per vak van 5 × 5 km.
 
 - Knop "🐂 Schinkelbos" vliegt direct naar het Schinkelbos (hoort bij het Amsterdamse Bos).
+
+- Soorten uit waarneming.nl: `soorten-data.js` (aangemaakt met `tools/importeer-waarneming.py` uit een opgeslagen waarneming.nl-pagina).
+- Hoogte: nauwkeurige AHN-hoogtekaart (Rijkswaterstaat) met grove kaart als reserve; paden per soort (fietspad/wandelpad/onverhard); bosgrond, waterlelies, grastufjes; diverse wandelaars en fietsers.
+
+## Seizoenen, tijd van de dag, De Boswinkel en klein leven
+
+- **🗓️ Seizoen & tijd** (`tijd.js`): kies een datum in de kalender of een seizoen. Bomen krijgen blad, herfstkleuren of worden kaal, het gras en water krijgen een seizoenskleur, in het voorjaar komen bloesem en daslook, in de herfst paddenstoelen, waterlelies alleen in de zomer. Met de tijdbalk (of "Dag afspelen") verschuift de zon: kleur en richting van het licht, schaduwen, de schemering en de nacht. Het zonnekompas toont opkomst en ondergang voor de gekozen dag (zonsstand berekend voor 52,31 N, 4,83 O, zomer- en wintertijd inbegrepen).
+- **Textuur**: gras en bosgrond hebben een grassprietjes- en bladerenpatroon, paden zijn gekorreld, bomen en struiken hebben meer bladklompen met kleurvariatie, en kale bomen laten hun takken zien.
+- **🏠 De Boswinkel**: 3D-model (afgeknotte kegel met horizontale houten delen, stalen zonwering, ovaal dak met dakunits, twee vlaggen, grasveld met locomotiefje, gebogen paden en fietspad). De plek komt van visitamstelveen.nl (52,327431 N, 4,854973 O). Afmetingen en richting zijn geschat op basis van twee luchtfoto's: pas `BOSWINKEL` en `bouwBoswinkel` in `wereld.js` aan voor exacte maten.
+- **🔬 Klein leven** (`microscoop.js`): 12 organismen in 3 vergrotingen (loep en microscoop) met bron. Teksten met een link naar amsterdamsebos.nl komen van die site, "algemene kennis" is aangevuld. Nieuwe organismen toevoegen = één object aan `ORG` toevoegen.
