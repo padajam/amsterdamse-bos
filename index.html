@@ -77,6 +77,7 @@
   <div><i style="background:#00695c"></i> Naaldboom</div>
   <div><i style="background:#9ccc65"></i> Nog onbekend</div>
   <div><i style="background:#ffc83d"></i> Bijzondere boom ⭐</div>
+  <div id="woud-status" style="font-size:11px;opacity:.8"></div>
 </div>
 
 
@@ -203,6 +204,16 @@ map.on('load', async () => {
   map.addLayer({ id:'kroon', type:'fill-extrusion', source:'kronen', minzoom:15,
     paint:{ 'fill-extrusion-color':['get','kleur'], 'fill-extrusion-base':['get','basis'],
             'fill-extrusion-height':['get','top'], 'fill-extrusion-opacity':0.92 }});
+
+  // bomen in bosgebieden (worden bij het inzoomen gegenereerd, zie "bosgebieden" verderop)
+  const leeg = { type:'FeatureCollection', features:[] };
+  map.addSource('woud-stammen', { type:'geojson', data: leeg });
+  map.addSource('woud-kronen', { type:'geojson', data: leeg });
+  map.addLayer({ id:'woud-stam', type:'fill-extrusion', source:'woud-stammen', minzoom:16,
+    paint:{ 'fill-extrusion-color':'#8d6e63', 'fill-extrusion-base':['get','basis'], 'fill-extrusion-height':['get','top'] }}, 'stam');
+  map.addLayer({ id:'woud-kroon', type:'fill-extrusion', source:'woud-kronen', minzoom:16,
+    paint:{ 'fill-extrusion-color':['get','kleur'], 'fill-extrusion-base':['get','basis'],
+            'fill-extrusion-height':['get','top'], 'fill-extrusion-opacity':0.92 }}, 'stam');
 
   map.on('click', e => {
     const f = map.queryRenderedFeatures(e.point, { layers:['kroon','stam','stippen'] })[0];
@@ -337,9 +348,112 @@ function toonWaarnemingen(lijst) {
 function filterDieren() { for (const m of dierMarkers) m.el.style.display = zichtbaar.has(m.groep) ? '' : 'none'; }
 
 map.on('load', async () => {
-  try { toonWaarnemingen(await haalWaarnemingen()); }
+  try { const lijst = await haalWaarnemingen(); updateWoud(); toonWaarnemingen(lijst); }
   catch (e) { document.getElementById('dieren-status').textContent = 'De waarnemingen konden nu niet geladen worden. Probeer het later nog eens.'; console.warn(e); }
 });
+
+/* ---------- bosgebieden: 3D-bomen overal waar bos is ---------- */
+const OVERPASS = 'https://overpass-api.de/api/interpreter';
+const ZOEKVAK = '52.26,4.76,52.36,4.91';          // ruim om het Amsterdamse Bos heen, wordt daarna bijgesneden
+let bosVlakken = [];                              // { ringen:[[[lon,lat],...]], bbox:[w,s,e,n] }
+const woudStatus = t => { const e = document.getElementById('woud-status'); if (e) e.textContent = t; };
+
+function ringenVanRelatie(el) {
+  // lijnstukken van een bos-relatie aan elkaar plakken tot gesloten ringen
+  const delen = (el.members || []).filter(m => m.type === 'way' && m.geometry && m.geometry.length > 1)
+    .map(m => m.geometry.map(p => [p.lon, p.lat]));
+  const sl = p => p[0] + ',' + p[1];
+  const ringen = [];
+  while (delen.length) {
+    let ring = delen.pop();
+    let gevonden = true;
+    while (gevonden && sl(ring[0]) !== sl(ring[ring.length-1])) {
+      gevonden = false;
+      for (let i = 0; i < delen.length; i++) {
+        const d = delen[i], k0 = sl(ring[0]), k1 = sl(ring[ring.length-1]);
+        if (sl(d[0]) === k1)               { ring = ring.concat(d.slice(1)); }
+        else if (sl(d[d.length-1]) === k1) { ring = ring.concat(d.slice(0, -1).reverse()); }
+        else if (sl(d[d.length-1]) === k0) { ring = d.slice(0, -1).concat(ring); }
+        else if (sl(d[0]) === k0)          { ring = d.slice(1).reverse().concat(ring); }
+        else continue;
+        delen.splice(i, 1); gevonden = true; break;
+      }
+    }
+    if (ring.length > 3 && sl(ring[0]) === sl(ring[ring.length-1])) ringen.push(ring);
+  }
+  return ringen;
+}
+function maakVlak(ringen) {
+  let w = 180, s = 90, e = -180, n = -90;
+  for (const r of ringen) for (const [x, y] of r) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
+  return { ringen, bbox:[w, s, e, n] };
+}
+function inRingen(x, y, ringen) {                   // even-odd: gaten in het bos tellen vanzelf niet mee
+  let binnen = false;
+  for (const r of ringen) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) binnen = !binnen;
+  }
+  return binnen;
+}
+function inBosGrens(x, y) {                         // binnen het gebied Amsterdamse Bos (als die grens bekend is)
+  const g = bosPlaats && bosPlaats.geometrie;
+  if (!g) return true;
+  const polys = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : null;
+  return polys ? polys.some(p => inRingen(x, y, p)) : true;
+}
+
+async function laadBosgebieden() {
+  woudStatus('Bos wordt geladen…');
+  const q = `[out:json][timeout:60];(way["natural"="wood"](${ZOEKVAK});way["landuse"="forest"](${ZOEKVAK});` +
+            `rel["natural"="wood"](${ZOEKVAK});rel["landuse"="forest"](${ZOEKVAK}););out geom;`;
+  const r = await fetch(OVERPASS, { method:'POST', body:'data=' + encodeURIComponent(q) });
+  if (!r.ok) throw new Error('Overpass HTTP ' + r.status);
+  const els = (await r.json()).elements || [];
+  bosVlakken = [];
+  for (const el of els) {
+    if (el.type === 'way' && el.geometry && el.geometry.length > 3) bosVlakken.push(maakVlak([el.geometry.map(p => [p.lon, p.lat])]));
+    else if (el.type === 'relation') { const ringen = ringenVanRelatie(el); if (ringen.length) bosVlakken.push(maakVlak(ringen)); }
+  }
+  woudStatus(bosVlakken.length ? '' : 'Geen bosgebieden gevonden.');
+  updateWoud();
+}
+
+const MAX_BOMEN = 6000;
+function updateWoud() {
+  const bron = map.getSource('woud-kronen');
+  if (!bron) return;
+  const kronen = [], stammen = [];
+  if (bosVlakken.length && map.getZoom() >= 16) {
+    const b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+    const lat0 = 52.31, mLat = 111320, mLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+    const breedte = (e - w) * mLon, hoogte = (n - s) * mLat;
+    const stap = Math.max(11, Math.sqrt(breedte * hoogte / MAX_BOMEN));   // meter tussen bomen; dunner als je ver uitzoomt
+    const dLat = stap / mLat, dLon = stap / mLon;
+    const vlakken = bosVlakken.filter(v => v.bbox[0] <= e && v.bbox[2] >= w && v.bbox[1] <= n && v.bbox[3] >= s);
+    for (let iy = Math.floor(s / dLat); iy <= Math.ceil(n / dLat) && kronen.length < MAX_BOMEN * 1.5; iy++) {
+      for (let ix = Math.floor(w / dLon); ix <= Math.ceil(e / dLon); ix++) {
+        const h = hash(ix + '_' + iy + '_' + Math.round(stap));
+        const x = (ix + 0.2 + ((h % 100) / 100) * 0.6) * dLon, y = (iy + 0.2 + (((h >>> 7) % 100) / 100) * 0.6) * dLat;
+        if (x < w || x > e || y < s || y > n) continue;
+        if (!vlakken.some(v => x >= v.bbox[0] && x <= v.bbox[2] && y >= v.bbox[1] && y <= v.bbox[3] && inRingen(x, y, v.ringen))) continue;
+        if (!inBosGrens(x, y)) continue;
+        const naald = (h >>> 14) % 5 === 0;
+        const hoogteBoom = (naald ? 14 : 11) + (h >>> 3) % 11;
+        const straal = Math.min(stap * 0.45, (naald ? 2.2 : 2.8) + ((h >>> 5) % 18) / 10);
+        const kleuren = naald ? ['#00695c', '#00796b'] : ['#43a047', '#388e3c', '#66bb6a', '#2e7d32', '#7cb342'];
+        const kleur = kleuren[(h >>> 9) % kleuren.length], stamH = hoogteBoom * 0.45;
+        stammen.push({ type:'Feature', properties:{ basis:0, top:stamH }, geometry:{ type:'Polygon', coordinates: zeshoek([x, y], 0.4) } });
+        kronen.push({ type:'Feature', properties:{ kleur, basis:stamH * 0.9, top:hoogteBoom }, geometry:{ type:'Polygon', coordinates: zeshoek([x, y], straal) } });
+      }
+    }
+  }
+  bron.setData({ type:'FeatureCollection', features:kronen });
+  map.getSource('woud-stammen').setData({ type:'FeatureCollection', features:stammen });
+}
+let woudTimer;
+map.on('moveend', () => { clearTimeout(woudTimer); woudTimer = setTimeout(updateWoud, 150); });
+map.on('load', () => laadBosgebieden().catch(e => { woudStatus('Het bos kon nu niet geladen worden.'); console.warn(e); }));
 
 /* ---------- microscoop: van blad tot cel ---------- */
 const svg = document.getElementById('mic-svg'), slider = document.getElementById('mic-slider');
