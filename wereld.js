@@ -33,6 +33,10 @@
     if (patronen[naam] || map.hasImage(naam)) return naam;
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
     x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 9; i++) {           // zachte lichte en donkere vlekken, als gras dat anders staat of moerassiger is
+      const px = rnd(i, 21) * 64, py = rnd(i, 22) * 64, rad = 14 + rnd(i, 23) * 20, f = i % 2 ? 1.12 : 0.88;
+      for (const ox of [-64, 0, 64]) for (const oy of [-64, 0, 64]) { const gr = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, rad); gr.addColorStop(0, `rgba(${Math.min(255, r * f) | 0},${Math.min(255, g * f) | 0},${Math.min(255, b * f) | 0},0.55)`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`); x.fillStyle = gr; x.fillRect(px + ox - rad, py + oy - rad, rad * 2, rad * 2); }
+    }
     const lijnen = soort === 'bos' ? 70 : 110;
     for (let i = 0; i < lijnen; i++) {
       const px = rnd(i, 1) * 64, py = rnd(i, 2) * 64, licht = rnd(i, 3) < 0.5, f = licht ? 1.16 : 0.84, len = soort === 'bos' ? 3 + rnd(i, 4) * 3 : 3 + rnd(i, 4) * 6, dx = (rnd(i, 5) - 0.5) * 3;
@@ -575,13 +579,29 @@
           const lon = midden[0] + (rnd(k, 55) - 0.5) * 60 / M_LON, lat = midden[1] + (rnd(k, 57) - 0.5) * 60 / M_LAT;
           if (!vrij(lon, lat, strikt)) continue;
           const [x, y] = naarMeters(lon, lat);
-          koeien.push({ x0: x, y0: y, lon, lat, fase: rnd(k, 59) * 6.28, tempo: 0.03 + rnd(k, 61) * 0.03, straal: 2 + rnd(k, 63) * 4, schaal: 1.2 + rnd(k, 65) * 0.4 });
+          koeien.push({ x0: x, y0: y, lon, lat, fase: rnd(k, 59) * 6.28, tempo: 0.03 + rnd(k, 61) * 0.03, straal: 2 + rnd(k, 63) * 4, schaal: 0.85 + rnd(k, 65) * 0.2 });
         }
         if (koeien.length) break;
       }
     }
 
-    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien, lelies };
+    // vossen, ringslangen en dagpauwogen: op ware grootte, op plekken waar ze passen
+    const vossen = [], slangen = [], vlinders = [], vindt = (n, seed, test, rond, straal) => {
+      const uit = [];
+      for (let k = 0; k < 600 && uit.length < n; k++) {
+        const lon = rond.lon + (rnd(k, seed) - 0.5) * 2 * straal / M_LON, lat = rond.lat + (rnd(k, seed + 2) - 0.5) * 2 * straal / M_LAT;
+        if (test(lon, lat)) uit.push({ lon, lat, k });
+      }
+      return uit;
+    };
+    const bosOK = (lon, lat) => masker.hout && masker.hout.get(lon, lat) && !(masker.water && masker.water.get(lon, lat)) && !(masker.pad && masker.pad.get(lon, lat)) && binnenBos(lon, lat);
+    let vp = vindt(4, 301, bosOK, BOSWINKEL, 700); if (!vp.length) vp = vindt(4, 301, bosOK, BOSWINKEL, 3000);
+    for (const p of vp) { const [x, y] = naarMeters(p.lon, p.lat); vossen.push({ x0: x, y0: y, lon: p.lon, lat: p.lat, fase: rnd(p.k, 311) * 6.28, tempo: 0.05 + rnd(p.k, 313) * 0.04, straal: 6 + rnd(p.k, 315) * 8 }); }
+    eenden.slice(0, 40).filter((e, i) => i % 5 === 0).slice(0, 4).forEach((e, i) => slangen.push({ x0: e.x, y0: e.y, lon: e.lon, lat: e.lat, fase: i * 1.7, tempo: 0.12 + i * 0.02, straal: e.straal + 1.5 }));
+    const open = (lon, lat) => !(masker.water && masker.water.get(lon, lat)) && binnenBos(lon, lat);
+    [BOSWINKEL, BLOESEMPARK].forEach((c, ci) => { for (const p of vindt(ci ? 6 : 8, 331 + ci, open, c, 70)) { const [x, y] = naarMeters(p.lon, p.lat); vlinders.push({ x0: x, y0: y, lon: p.lon, lat: p.lat, fase: rnd(p.k, 341) * 6.28, tempo: 0.4 + rnd(p.k, 343) * 0.3, straal: 3 + rnd(p.k, 345) * 5 }); } });
+    window.bosIconen = { vos: vossen[0], hooglander: koeien[0], ringslang: slangen[0], dagpauwoog: vlinders[0] };
+    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien, lelies, vossen, slangen, vlinders };
     vulBankenEnEenden();
     updateWoud();
     gebouwdMetGrens = grensBekend;
@@ -590,8 +610,16 @@
   }
 
   /* ---------- three.js ---------- */
-  function samenvoegen(THREE, delen, ruis) {      // meerdere vormen met eigen kleur tot één vorm
-    const geos = delen.map(d => { const g = d.geo.index ? d.geo.toNonIndexed() : d.geo; g.computeVertexNormals(); return g; });
+  function samenvoegen(THREE, delen, ruis, zacht) {      // meerdere vormen met eigen kleur tot één vorm
+    const geos = delen.map(d => {
+      const g = d.geo.index ? d.geo.toNonIndexed() : d.geo; g.computeVertexNormals();
+      if (zacht) {                           // gemiddelde normaal per hoekpunt: zachte, organische vormen in plaats van facetten
+        const p = g.attributes.position, nr = g.attributes.normal, som = new Map(), sl = i => Math.round(p.getX(i) * 400) + '_' + Math.round(p.getY(i) * 400) + '_' + Math.round(p.getZ(i) * 400);
+        for (let i = 0; i < p.count; i++) { const k = sl(i), v = som.get(k) || [0, 0, 0]; v[0] += nr.getX(i); v[1] += nr.getY(i); v[2] += nr.getZ(i); som.set(k, v); }
+        for (let i = 0; i < p.count; i++) { const v = som.get(sl(i)), l = Math.hypot(v[0], v[1], v[2]) || 1; nr.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); }
+      }
+      return g;
+    });
     const n = geos.reduce((a, g) => a + g.attributes.position.count, 0);
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), kl = new Float32Array(n * 3);
     let o = 0;
@@ -605,8 +633,8 @@
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(kl, 3));
     return geo;
   }
-  function blob(THREE, x, y, z, r, kleur, zaad) {   // onregelmatige, laagpoly bol
-    const g = new THREE.IcosahedronGeometry(r, 0), p = g.attributes.position;
+  function blob(THREE, x, y, z, r, kleur, zaad, det) {   // onregelmatige bol
+    const g = new THREE.IcosahedronGeometry(r, det || 0), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 1 + (rnd(zaad, Math.round((p.getX(i) + 5) * 7 + (p.getY(i) + 5) * 13 + (p.getZ(i) + 5) * 17)) - 0.5) * 0.28; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
     g.translate(x, y, z);
     return { geo: g, kleur };
@@ -621,7 +649,7 @@
     const g = new THREE.SphereGeometry(r, 7, 5); g.scale(sx || 1, sy || 1, sz || 1); g.translate(x, y, z); return { geo: g, kleur };
   }
 
-  const MAX_ZWAM = 700, MAX_BOMEN = 5000, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 2800, MAX_MENSEN = 170, MAX_KOEIEN = 12, MAX_LELIES = 320, MAX_GRAS = 1800;
+  const MAX_ZWAM = 700, MAX_BOMEN = 5000, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 2800, MAX_MENSEN = 170, MAX_KOEIEN = 12, MAX_LELIES = 320, MAX_GRAS = 3200;
   const HUID = [0xf6d3b5, 0xe9b88f, 0xcf9467, 0xa86c42, 0x7c4c2d, 0x51301d];
   const HAAR = [0x1d1510, 0x3b2a1e, 0x6b4426, 0xb98a4b, 0xdcb85e, 0xa13c1f, 0x9a9a9a, 0xe9e9e9, 0x111111, 0x7a5230];
   const SHIRT = [0xe8483e, 0x3f7de8, 0xf2c230, 0x3fb86a, 0xe66bb7, 0xf28a2a, 0x8a62e0, 0x2fb5b5, 0xffffff, 0x2c3e50, 0xc0392b, 0x9bd14a];
@@ -636,22 +664,22 @@
     const scene = new THREE.Scene();
     const hemi = new THREE.HemisphereLight(0xe8f4ff, 0x86a85c, 0.75); scene.add(hemi);
     const zon = new THREE.DirectionalLight(0xfff0cf, 0.9); zon.position.set(-0.6, -0.8, 1.1); scene.add(zon);
-    const Mat = THREE.MeshLambertMaterial;
-    const maak = (geo, max, extra) => { const m = new THREE.InstancedMesh(geo, extra || new Mat({ vertexColors: true, flatShading: true }), max); m.count = 0; m.frustumCulled = false; if (!extra) { m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.array.fill(1); } scene.add(m); return m; };    // instanceColor meteen aanmaken, anders blijft de shader zonder kleur
+    const Mat = THREE.MeshLambertMaterial, MatZacht = () => new Mat({ vertexColors: true });
+    const maak = (geo, max, extra) => { const m = new THREE.InstancedMesh(geo, extra || new Mat({ vertexColors: true, flatShading: true }), max); m.count = 0; m.frustumCulled = false; if (!extra || extra.vertexColors) { m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.array.fill(1); } scene.add(m); return m; };    // instanceColor meteen aanmaken, anders blijft de shader zonder kleur
 
     const kroonGeo = samenvoegen(THREE, [
-      blob(THREE, 0, 0, 0, 1.0, 0xc4c4c4, 1), blob(THREE, 0.62, 0.2, 0.22, 0.72, 0xd6d6d6, 2), blob(THREE, -0.55, -0.25, 0.18, 0.76, 0xd0d0d0, 3),
+      blob(THREE, 0, 0, 0, 1.0, 0xc4c4c4, 1, 1), blob(THREE, 0.62, 0.2, 0.22, 0.72, 0xd6d6d6, 2, 1), blob(THREE, -0.55, -0.25, 0.18, 0.76, 0xd0d0d0, 3, 1),
       blob(THREE, 0.1, -0.6, -0.08, 0.66, 0xb8b8b8, 4), blob(THREE, -0.18, 0.55, 0.42, 0.62, 0xe0e0e0, 5), blob(THREE, 0.05, 0.02, 0.78, 0.62, 0xf2f2f2, 6), blob(THREE, 0.4, -0.3, 0.6, 0.45, 0xf8f8f8, 7),
       blob(THREE, -0.7, 0.35, 0.5, 0.38, 0xe6e6e6, 8), blob(THREE, 0.75, -0.2, -0.2, 0.34, 0xbdbdbd, 9), blob(THREE, 0.2, 0.75, -0.05, 0.36, 0xcdcdcd, 10), blob(THREE, -0.35, -0.7, 0.35, 0.33, 0xdcdcdc, 14)
-    ], 0.12);
+    ], 0.1, true);
     const stamGeo = (() => { const g = new THREE.CylinderGeometry(0.55, 1, 1, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5); return samenvoegen(THREE, [{ geo: g, kleur: 0x6b3f2a }]); })();
-    const kroon = maak(kroonGeo, MAX_BOMEN), stam = maak(stamGeo, MAX_BOMEN);
+    const kroon = maak(kroonGeo, MAX_BOMEN, MatZacht()), stam = maak(stamGeo, MAX_BOMEN);
     const takkenGeo = (() => { const dl = []; for (let k = 0; k < 7; k++) for (const [len, z0, tilt] of [[1.25, -0.5, 0.5], [0.65, 0.2, 0.75]]) {
       const g = new THREE.CylinderGeometry(0.025, 0.075, len, 4); g.rotateX(Math.PI / 2); g.translate(0, 0, len / 2); g.rotateY(tilt); g.rotateZ(k * 0.9 + z0); g.translate(0, 0, z0); dl.push({ geo: g, kleur: k % 2 ? 0x6e5a44 : 0x5a4936 }); } return samenvoegen(THREE, dl, 0.1); })();
     const takken = maak(takkenGeo, MAX_BOMEN);
     const schaduw = maak(new THREE.CircleGeometry(1, 14), MAX_BOMEN, new THREE.MeshBasicMaterial({ color: 0x14230d, transparent: true, opacity: 0.28, depthWrite: false }));
 
-    const struik = maak(samenvoegen(THREE, [blob(THREE, 0, 0, 0.35, 0.6, 0xc8c8c8, 11), blob(THREE, 0.45, 0.1, 0.25, 0.45, 0xe2e2e2, 12), blob(THREE, -0.4, -0.15, 0.22, 0.42, 0xdadada, 13), blob(THREE, 0.1, -0.3, 0.55, 0.3, 0xf0f0f0, 15)], 0.12), MAX_STRUIKEN);
+    const struik = maak(samenvoegen(THREE, [blob(THREE, 0, 0, 0.35, 0.6, 0xc8c8c8, 11, 1), blob(THREE, 0.45, 0.1, 0.25, 0.45, 0xe2e2e2, 12, 1), blob(THREE, -0.4, -0.15, 0.22, 0.42, 0xdadada, 13, 1), blob(THREE, 0.1, -0.3, 0.55, 0.3, 0xf0f0f0, 15, 1)], 0.1, true), MAX_STRUIKEN, MatZacht());
     const bloem = maak(samenvoegen(THREE, [bol(THREE, 0.13, 0, 0, 0.22, 0xffffff), bol(THREE, 0.11, 0.3, 0.1, 0.18, 0xffffff), bol(THREE, 0.11, -0.25, 0.2, 0.2, 0xffffff), bol(THREE, 0.1, 0.1, -0.3, 0.17, 0xffffff)]), MAX_BLOEMEN);
 
     const eenden = maak(samenvoegen(THREE, [
@@ -693,6 +721,35 @@
     const lelie = maak(samenvoegen(THREE, [cyl(THREE, 0.9, 0.9, 0.05, 9, 0, 0, 0.04, 0x3f9a4a), cyl(THREE, 0.55, 0.55, 0.06, 9, 0.1, 0, 0.07, 0x58b85a), bol(THREE, 0.2, 0.2, 0.1, 0.2, 0xf59ac0, 1, 1, 0.8), bol(THREE, 0.13, 0.2, 0.1, 0.3, 0xfff0f6)]), MAX_LELIES);
     const gras = maak(samenvoegen(THREE, [0, 1, 2].map(k => { const g = new THREE.ConeGeometry(0.1, 0.75, 4); g.rotateX(Math.PI / 2); g.rotateY((k - 1) * 0.35); g.translate((k - 1) * 0.12, 0, 0.35); return { geo: g, kleur: k === 1 ? 0xf0f0f0 : 0xc8c8c8 }; }), 0.1), MAX_GRAS);
 
+
+    // ---- Bosiconen, op ware grootte (in meters) ----
+    const bolZ = (r, x, y, z, kl, sx, sy, sz) => { const g = new THREE.SphereGeometry(r, 10, 7); g.scale(sx || 1, sy || 1, sz || 1); g.translate(x, y, z); return { geo: g, kleur: kl }; };
+    const OR = 0xc65a1c, WIT = 0xf4ede0, DONKER = 0x2a2118;
+    const oor = (x, y) => { const g = new THREE.ConeGeometry(0.045, 0.13, 4); g.rotateX(Math.PI / 2); g.translate(x, y, 0.7); return { geo: g, kleur: DONKER }; };
+    const vos = maak(samenvoegen(THREE, [
+      bolZ(0.3, 0, 0, 0.42, OR, 1.35, 0.72, 0.82), bolZ(0.17, 0.26, 0, 0.36, WIT, 0.9, 0.85, 0.8), bolZ(0.13, 0.5, 0, 0.54, OR, 1.1, 0.95, 0.95),
+      bolZ(0.07, 0.64, 0, 0.5, 0xe9c9a0, 1.7, 0.8, 0.7), bolZ(0.028, 0.73, 0, 0.51, 0x151515), oor(0.45, 0.07), oor(0.45, -0.07),
+      cyl(THREE, 0.034, 0.026, 0.34, 6, 0.22, 0.09, 0.17, DONKER), cyl(THREE, 0.034, 0.026, 0.34, 6, 0.22, -0.09, 0.17, DONKER),
+      cyl(THREE, 0.034, 0.026, 0.34, 6, -0.2, 0.09, 0.17, DONKER), cyl(THREE, 0.034, 0.026, 0.34, 6, -0.2, -0.09, 0.17, DONKER),
+      bolZ(0.11, -0.5, 0, 0.38, OR, 2, 0.7, 0.7), bolZ(0.1, -0.7, 0, 0.35, OR, 1.5, 0.75, 0.75), bolZ(0.07, -0.86, 0, 0.33, WIT, 1.4, 0.8, 0.8)
+    ], 0.04, true), 8, MatZacht());
+    const slangDelen = [];
+    for (let i = 0; i < 28; i++) {            // ringslang: ± 1 m lang, olijfgroen met gele kraag
+      const f = i / 27, x = 0.5 - f, y = 0.07 * Math.sin(i * 0.55), r = i === 0 ? 0.03 : 0.024 * (1 - Math.max(0, f - 0.55) * 1.6) + 0.006;
+      const kl = i === 0 ? 0x5a6a30 : i === 2 || i === 3 ? 0xe6d14a : i === 4 || i === 5 ? 0x1c1c1c : i % 3 === 0 ? 0x34421d : 0x6b7a3a;
+      slangDelen.push(bolZ(r, x, y, r, kl, 1.4, 1, 0.9));
+    }
+    slangDelen.push(bolZ(0.005, 0.55, 0.012, 0.03, 0x151515));
+    const slang = maak(samenvoegen(THREE, slangDelen, 0.04, true), 8, MatZacht());
+    const vlWingL = (() => { const sh = new THREE.Shape(); sh.moveTo(0.05, 0); sh.bezierCurveTo(0.35, 0.35, 0.7, 0.75, 0.55, 1.0); sh.bezierCurveTo(0.25, 1.05, -0.05, 0.85, -0.15, 0.7); sh.bezierCurveTo(-0.45, 0.85, -0.7, 0.6, -0.55, 0.25); sh.bezierCurveTo(-0.45, 0.05, -0.2, 0, 0.05, 0);
+      const dl = [{ geo: new THREE.ShapeGeometry(sh, 8), kleur: 0x8a2517 }];
+      for (const [x, y, r] of [[0.38, 0.78, 0.15], [-0.35, 0.42, 0.12]]) for (const [rr, kl, dz] of [[1, 0xf0d050, 0.002], [0.7, 0x2c47b0, 0.004], [0.35, 0x111111, 0.006]]) { const c = new THREE.CircleGeometry(r * rr, 10); c.translate(x, y, dz); dl.push({ geo: c, kleur: kl }); }
+      return dl; })();
+    const vlGeo = (spiegel) => samenvoegen(THREE, vlWingL.map(d => { const g = d.geo.clone(); if (spiegel) g.scale(1, -1, 1); return { geo: g, kleur: d.kleur }; }), 0.03, false);
+    const wingMat = () => new Mat({ vertexColors: true, side: THREE.DoubleSide });
+    const vlinderL = maak(vlGeo(false), 24, wingMat()), vlinderR = maak(vlGeo(true), 24, wingMat());
+    const vlinderB = maak(samenvoegen(THREE, [bolZ(0.08, 0, 0, 0, 0x3a2a1a, 2.2, 0.55, 0.55), bolZ(0.07, 0.2, 0, 0, 0x2a1d12)], 0, true), 24, MatZacht());
+
     // Schotse hooglander: bruin-oranje, harig, met lange hoorns en een pony
     const koe = maak(samenvoegen(THREE, [
       bol(THREE, 0.5, 0, 0, 0.85, 0xa9501f, 1.7, 0.95, 0.95), bol(THREE, 0.55, 0, 0, 0.62, 0xc2622b, 1.55, 1.0, 0.6),
@@ -700,12 +757,12 @@
       doos(THREE, 0.1, 0.6, 0.08, 1.02, 0.42, 1.12, 0xf1e6c8), doos(THREE, 0.1, 0.6, 0.08, 1.02, -0.42, 1.12, 0xf1e6c8),
       doos(THREE, 0.14, 0.14, 0.5, 0.55, 0.28, 0.25, 0x5a2a12), doos(THREE, 0.14, 0.14, 0.5, 0.55, -0.28, 0.25, 0x5a2a12),
       doos(THREE, 0.14, 0.14, 0.5, -0.55, 0.28, 0.25, 0x5a2a12), doos(THREE, 0.14, 0.14, 0.5, -0.55, -0.28, 0.25, 0x5a2a12)
-    ]), MAX_KOEIEN);
+    ], 0.05, true), MAX_KOEIEN, MatZacht());
     // paddenstoelen (herfst): steeltje en hoedje apart, zodat alleen de hoed een kleur krijgt
     const zwamSteel = maak(samenvoegen(THREE, [cyl(THREE, 0.1, 0.14, 0.45, 6, 0, 0, 0.22, 0xf1e8d4)], 0.05), MAX_ZWAM);
     const zwamHoed = maak(samenvoegen(THREE, [bol(THREE, 0.42, 0, 0, 0.45, 0xffffff, 1, 1, 0.55), bol(THREE, 0.07, 0.15, 0.1, 0.72, 0xfdfdfd), bol(THREE, 0.06, -0.12, 0.2, 0.7, 0xf4f4f4)], 0.05), MAX_ZWAM);
     const boswinkel = bouwBoswinkel(THREE); scene.add(boswinkel);
-    return { THREE, hemi, zon, takken, zwamSteel, zwamHoed, boswinkel, scene, mens, rijder, mensDelen, lelie, gras, koe, kroon, stam, schaduw, struik, bloem, eenden, banken, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
+    return { THREE, vos, slang, vlinderL, vlinderR, vlinderB, hemi, zon, takken, zwamSteel, zwamHoed, boswinkel, scene, mens, rijder, mensDelen, lelie, gras, koe, kroon, stam, schaduw, struik, bloem, eenden, banken, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
   }
 
 
@@ -766,7 +823,8 @@
     wereld.eenden.forEach(d => { d.z = hoogte(d.lon, d.lat); });
     wereld.eenden.slice(0, MAX_EENDEN).forEach((d, i) => { sc.kleur.setRGB(...(d.kleur < 0.3 ? [0.75, 0.6, 0.45] : [1, 1, 1])); e.setColorAt(i, sc.kleur); });
     if (e.instanceColor) e.instanceColor.needsUpdate = true;
-    for (const k of wereld.koeien || []) k.z = hoogte(k.lon, k.lat);
+    for (const k of [...(wereld.koeien || []), ...(wereld.vossen || []), ...(wereld.slangen || []), ...(wereld.vlinders || [])]) k.z = hoogte(k.lon, k.lat);
+    sc.vos.count = Math.min((wereld.vossen || []).length, 8); sc.slang.count = Math.min((wereld.slangen || []).length, 8);
     sc.koe.count = Math.min((wereld.koeien || []).length, MAX_KOEIEN);
     // mensen: aantallen en kleuren (eenmalig per persoon)
     const walkers = wereld.mensen.filter(p => !p.fiets), riders = wereld.mensen.filter(p => p.fiets), K = sc.kleur;
@@ -797,6 +855,27 @@
       dummy.scale.set(k.schaal, k.schaal, k.schaal); dummy.updateMatrix(); sc.koe.setMatrixAt(i, dummy.matrix);
     }
     sc.koe.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < sc.vos.count; i++) {      // vos: sluipt rustig in kleine rondjes, kop vooruit
+      const v = wereld.vossen[i], a = v.fase + t * v.tempo, dx = -Math.sin(a) * v.straal, dy = Math.cos(a * 1.2) * 1.2 * v.straal;
+      dummy.position.set(v.x0 + Math.cos(a) * v.straal, v.y0 + Math.sin(a * 1.2) * v.straal, v.z || 0);
+      dummy.rotation.set(0, 0, Math.atan2(dy, dx)); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); sc.vos.setMatrixAt(i, dummy.matrix);
+    }
+    sc.vos.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < sc.slang.count; i++) {    // ringslang: zwemt met kronkelende lijn langs de oever
+      const v = wereld.slangen[i], a = v.fase + t * v.tempo;
+      dummy.position.set(v.x0 + Math.cos(a) * v.straal, v.y0 + Math.sin(a) * v.straal, (v.z || 0) + 0.06);
+      dummy.rotation.set(0, 0, a + Math.PI / 2 + Math.sin(t * 3 + i) * 0.25); dummy.scale.set(2.2, 2.6, 3); dummy.updateMatrix(); sc.slang.setMatrixAt(i, dummy.matrix);
+    }
+    sc.slang.instanceMatrix.needsUpdate = true;
+    const vl = wereld.vlinders || [], vdag = !moment.zon || moment.zon.alt > 5, vseiz = !moment.s || (moment.s.doy > 60 && moment.s.doy < 300), nvl = vdag && vseiz ? Math.min(vl.length, 24) : 0;
+    sc.vlinderB.count = sc.vlinderL.count = sc.vlinderR.count = nvl;
+    for (let i = 0; i < nvl; i++) {               // dagpauwoog: fladdert in achtjes boven bloemen (uitvergroot tot ± 35 cm, anders onzichtbaar)
+      const v = vl[i], a = v.fase + t * v.tempo, hoek = Math.atan2(Math.cos(2 * a) * 2, -Math.sin(a)), flap = 0.15 + 0.9 * Math.abs(Math.sin(t * 14 + i * 2));
+      dummy.position.set(v.x0 + Math.sin(a) * v.straal, v.y0 + Math.sin(2 * a) * v.straal * 0.5, (v.z || 0) + 0.8 + 0.3 * Math.sin(a * 3 + i));
+      dummy.rotation.set(0, 0, hoek); dummy.scale.set(0.35, 0.35, 0.35); dummy.updateMatrix(); sc.vlinderB.setMatrixAt(i, dummy.matrix);
+      for (const [m, teken] of [[sc.vlinderL, 1], [sc.vlinderR, -1]]) { dummy.rotation.set(teken * flap, 0, hoek, 'ZXY'); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }
+    }
+    sc.vlinderB.instanceMatrix.needsUpdate = sc.vlinderL.instanceMatrix.needsUpdate = sc.vlinderR.instanceMatrix.needsUpdate = true;
     const mensen = wereld.mensen; let iw = 0, ir = 0;
     const SCH = 1.0, delen = (set, i, m) => { for (const k of Object.keys(set)) if (k !== 'hoed' && k !== 'rugzak' && k !== 'frame' && k !== 'wielen') set[k].setMatrixAt(i, m); };
     const nul = new sc.THREE.Matrix4().makeScale(0, 0, 0);
@@ -975,12 +1054,13 @@
         sc.struik.visible = sc.bloem.visible = z >= 16.8;
         const details = z >= 17;
         sc.koe.visible = sc.banken.visible = sc.eenden.visible = details;
+        sc.vos.visible = sc.slang.visible = sc.vlinderB.visible = sc.vlinderL.visible = sc.vlinderR.visible = z >= 17.2;
         sc.lelie.visible = details && (!moment.s || moment.s.lelies);
         sc.gras.visible = z >= 17.2;
         const mensZ = z >= 16.4;
         for (const m of sc.mensDelen) m.visible = mensZ;
         const nu = performance.now() / 1000, dt = Math.min(0.1, nu - laatste); laatste = nu;
-        const toon = (details && (sc.eenden.count > 0 || sc.koe.count > 0)) || (mensZ && wereld.mensen.length > 0);
+        const toon = (details && (sc.eenden.count > 0 || sc.koe.count > 0 || sc.vos.count > 0 || sc.vlinderB.count > 0)) || (mensZ && wereld.mensen.length > 0);
         if (toon) beweeg(nu, dt);
         renderer.resetState();
         renderer.render(sc.scene, camera);

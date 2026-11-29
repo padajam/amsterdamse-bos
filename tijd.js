@@ -127,25 +127,17 @@
   const twee = n => String(n).padStart(2, '0'), klok = min => twee(Math.floor(min / 60) % 24) + ':' + twee(Math.round(min % 60));
 
   function bouwPaneel() {
-    const p = document.createElement('div'); p.id = 'tijd'; p.className = 'kaart';
+    const p = el('pane-tijd');
     p.innerHTML = `
-      <div class="tijd-kop"><b>🗓️ Seizoen &amp; tijd</b><button id="tijd-sluit" aria-label="Sluiten">✕</button></div>
       <div id="sez-knoppen"><button data-m="3-15">🌸 Lente</button><button data-m="6-15">☀️ Zomer</button><button data-m="9-25">🍂 Herfst</button><button data-m="0-15">❄️ Winter</button></div>
+      <div class="klok-rij"><span id="klok-tijd">13:00</span><input id="klok" type="range" min="0" max="1430" step="10" value="780" aria-label="Tijd van de dag"></div>
+      <div id="klok-knoppen"><button id="t-op">🌅 Opkomst</button><button id="t-middag">☀️ Middag</button><button id="t-onder">🌇 Ondergang</button><button id="t-nacht">🌙 Nacht</button><button id="t-nu">⏱ Nu</button><button id="t-speel">▶ Dag afspelen</button></div>
+      <div id="zon-rij"><canvas id="zon-kompas" width="110" height="110"></canvas><div id="zon-tekst"></div></div>
       <div id="maand-strook"></div>
       <div class="cal-kop"><button id="cal-vorig" aria-label="Vorige maand">◀</button><b id="cal-titel"></b><button id="cal-volgend" aria-label="Volgende maand">▶</button></div>
       <div id="cal-raster"></div>
-      <div id="maand-info"></div>
-      <div class="klok-rij"><span id="klok-tijd">13:00</span><input id="klok" type="range" min="0" max="1430" step="10" value="780" aria-label="Tijd van de dag"></div>
-      <div id="klok-knoppen"><button id="t-op">🌅 Opkomst</button><button id="t-middag">☀️ Middag</button><button id="t-onder">🌇 Ondergang</button><button id="t-nacht">🌙 Nacht</button><button id="t-nu">⏱ Nu</button><button id="t-speel">▶ Dag afspelen</button></div>
-      <div id="zon-rij"><canvas id="zon-kompas" width="110" height="110"></canvas><div id="zon-tekst"></div></div>`;
-    document.body.appendChild(p);
+      <div id="maand-info"></div>`;
     const nacht = document.createElement('div'); nacht.id = 'nacht'; document.body.insertBefore(nacht, el('map').nextSibling);
-    const knop = document.createElement('button'); knop.id = 'tijd-knop'; knop.textContent = '🗓️ Seizoen & tijd';
-    el('knoppen').insertBefore(knop, el('wandel'));
-    knop.addEventListener('click', () => { p.classList.toggle('open'); el('dieren').classList.remove('open'); });
-    el('tijd-sluit').addEventListener('click', () => p.classList.remove('open'));
-    const dk = el('dieren-knop'); if (dk) dk.addEventListener('click', () => p.classList.remove('open'));
-
     document.querySelectorAll('#sez-knoppen button').forEach(b => b.addEventListener('click', () => { const [m, d] = b.dataset.m.split('-').map(Number); kies(new Date(toestand.datum.getFullYear(), m, d, 12)); }));
     el('cal-vorig').addEventListener('click', () => { toestand.weergave = new Date(toestand.weergave.getFullYear(), toestand.weergave.getMonth() - 1, 1); tekenKalender(); });
     el('cal-volgend').addEventListener('click', () => { toestand.weergave = new Date(toestand.weergave.getFullYear(), toestand.weergave.getMonth() + 1, 1); tekenKalender(); });

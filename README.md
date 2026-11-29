@@ -42,3 +42,8 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - **🏠 De Boswinkel**: 3D-model (afgeknotte kegel met horizontale houten delen, stalen zonwering, ovaal dak met dakunits, twee vlaggen, grasveld met locomotiefje, gebogen paden en fietspad). De plek komt van visitamstelveen.nl (52,327431 N, 4,854973 O). Afmetingen en richting zijn geschat op basis van twee luchtfoto's: pas `BOSWINKEL` en `bouwBoswinkel` in `wereld.js` aan voor exacte maten.
 - **🔬 Klein leven** (`microscoop.js`): 12 organismen in 3 vergrotingen (loep en microscoop) met bron. Teksten met een link naar amsterdamsebos.nl komen van die site, "algemene kennis" is aangevuld. Nieuwe organismen toevoegen = één object aan `ORG` toevoegen.
 - **🌸 Bloesempark**: raster van zo'n 400 kersenbomen op de plek van het Bloesempark (52,304094 N, 4,834497 O, bron: komoot.com). Ze bloeien roze en wit van half maart tot begin april (kies die datum in 🗓️ Seizoen & tijd). Indeling en afmetingen van het raster zijn een schatting.
+
+## Menu, zachte vormen en bosiconen
+- Onderin staat een tabbalk (Zoomen, Plekken, Ontdek, Seizoen) met één blad dat omhoog komt; tik op het actieve tabje of ✕ om te sluiten.
+- Bomen, struiken en dieren hebben zachte schaduwverloop (gemiddelde normalen) en het gras en bos hebben zachte vlekken als textuur.
+- Bosiconen: vos, Schotse hooglander, ringslang en dagpauwoog, met infokaartjes en "Zoek op de kaart". Vlinder en slang zijn groter getekend dan in het echt, anders zie je ze niet.
