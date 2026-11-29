@@ -11,3 +11,7 @@ create policy "teksten lezen" on public.teksten for select to anon, authenticate
 create policy "teksten toevoegen" on public.teksten for insert to authenticated with check (exists (select 1 from public.editors e where e.user_id = auth.uid()));
 create policy "teksten wijzigen" on public.teksten for update to authenticated using (exists (select 1 from public.editors e where e.user_id = auth.uid()));
 create policy "teksten verwijderen" on public.teksten for delete to authenticated using (exists (select 1 from public.editors e where e.user_id = auth.uid()));
+
+-- Rechten voor de app
+grant select on public.teksten to anon, authenticated;
+grant insert, update, delete on public.teksten to authenticated;
