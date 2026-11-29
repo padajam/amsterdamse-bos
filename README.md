@@ -9,6 +9,7 @@ Interactieve 3D-kaart van het Amsterdamse Bos voor bezoekers, van landschap tot 
 - **Microscoop**: schuif van blad naar cellen en bladgroenkorrels
 
 Open `index.html` door erop te dubbelklikken (internet is nodig voor de kaartlaag).
+- **3D-wereld** (`wereld.js`, three.js): bomen met stam en bladerkroon met schaduw in al het bos binnen het Amsterdamse Bos, wandelpaden, bankjes, water met oever en zwemmende eendjes, live uit OpenStreetMap
 - **Rondkijken**: wissel tussen Kaart en Rondkijken; in Rondkijken draai en kantel je met slepen en zoom je met scrollen of knijpen. De knop "Wandel in het bos" zet je tussen de bomen.
 - **Bos**: 3D-bomen overal waar OpenStreetMap bos kent, binnen de grens van het Amsterdamse Bos
 - **Wie zagen we?**: waarnemingen van de afgelopen 30 dagen via de open API van iNaturalist, met filter per soortgroep
