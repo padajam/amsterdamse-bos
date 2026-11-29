@@ -79,6 +79,7 @@
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="bomen-data.js"></script>
 <script>
 /* ---------- niveaus: van landschap tot microscopisch ---------- */
 const NIVEAUS = [
@@ -150,7 +151,7 @@ map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }));
 
 let bomen;
 map.on('load', async () => {
-  const data = await (await fetch('bomen.export.geojson')).json();
+  const data = window.BOMEN;
   bomen = maakBomen(data);
   map.addSource('punten', { type:'geojson', data: bomen.punten });
   map.addSource('kronen', { type:'geojson', data: bomen.kronen });
@@ -163,7 +164,7 @@ map.on('load', async () => {
       'heatmap-intensity':['interpolate',['linear'],['zoom'],10,0.8,14,1.6],
       'heatmap-opacity':['interpolate',['linear'],['zoom'],13,0.9,15,0],
       'heatmap-color':['interpolate',['linear'],['heatmap-density'],
-        0,'rgba(255,200,61,0)',0.3,'rgba(156,204,101,.6)',0.7,'rgba(67,160,71,.85)',1,'rgba(27,94,32,.95)']
+        0,'rgba(255,200,61,0)',0.3,'rgba(255,214,102,.5)',0.7,'rgba(156,204,101,.7)',1,'rgba(67,160,71,.8)']
     }});
   // niveau 2: puntjes
   map.addLayer({ id:'stippen', type:'circle', source:'punten',
@@ -171,6 +172,7 @@ map.on('load', async () => {
       'circle-color':['get','kleur'],
       'circle-radius':['interpolate',['linear'],['zoom'],13,2,16,5,18,8],
       'circle-stroke-color':'#fff', 'circle-stroke-width':1,
+      'circle-stroke-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,17,0.9,18,0],
       'circle-opacity':['interpolate',['linear'],['zoom'],13,0,14,1,17,0.9,18,0]
     }});
   // niveau 3+: 3D-bomen met stam en kroon
