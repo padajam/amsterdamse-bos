@@ -75,3 +75,6 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 - Bloesempark: ronde stenen muur (±0,5 m), gras-talud, kersenbomen iets lager (verlaging) en alleen binnen de cirkel. Bomen op water of paden worden overal weggefilterd. Straal en middelpunt zijn schattingen.
 - "Soorten in het bos" is klikbaar: een dier aanklikken vliegt naar dat dier op de kaart.
 - `micro-tekeningen.js`: alle microscooptekeningen in moderne vectorstijl (verlopen, glans, schaduw).
+
+## Kaartstijl "Speelkaart" (optie B)
+Gras met maaistrepen, graspolletjes en bloempjes; bosgrond met bladerbollen; water met golfjes en witte rand; wandel- en zandpaden als kinderkopjes met bruine rand (alles in `wereld.js`, functie `patroon` en `zetKaartKleuren`).
