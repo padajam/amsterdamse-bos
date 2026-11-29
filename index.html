@@ -64,7 +64,7 @@
     #maand-info { font-size:12px; margin:8px 0; }
     .klok-rij { display:flex; align-items:center; gap:8px; } .klok-rij input { flex:1; } #klok-tijd { font-weight:700; font-size:18px; min-width:52px; }
     #zon-rij { display:flex; gap:10px; align-items:center; font-size:12px; margin-top:6px; }
-    #boswinkel-label { background:#fff; border-radius:14px; padding:3px 9px; font-size:12px; font-weight:700; box-shadow:0 1px 4px #0004; cursor:pointer; white-space:nowrap; }
+    #boswinkel-label, .wegwijzer { background:#fff; border-radius:14px; padding:3px 9px; font-size:12px; font-weight:700; box-shadow:0 1px 4px #0004; cursor:pointer; white-space:nowrap; }
     @media (max-width:600px) { #tijd { right:6px; left:6px; width:auto; top:auto; bottom:68px; max-height:60vh; } }
     /* microscoop */
     #microscoop { position:absolute; inset:0; background:rgba(10,30,15,.55); display:none; align-items:center; justify-content:center; }
@@ -163,6 +163,7 @@
   <button data-niveau="micro">🔬 Microscoop</button>
   <button id="wandel">🥾 Wandel in het Bos</button>
   <button id="schinkel">🐂 Schinkelbos</button>
+  <button id="bloesem-knop">🌸 Bloesempark</button>
   <button id="boswinkel-knop">🏠 De Boswinkel</button>
   <button id="leven-knop">🔬 Klein leven</button>
 </div>
@@ -631,6 +632,13 @@ window.addEventListener('pointerup', klaar); window.addEventListener('pointercan
 
 // naar het Schinkelbos (hoort bij het Amsterdamse Bos)
 document.getElementById('leven-knop').addEventListener('click', () => openMicroscoop('vliegenzwam'));
+document.getElementById('bloesem-knop').addEventListener('click', () => {
+  map.flyTo({ center:[4.834497, 52.304094], zoom:17.2, pitch:60, bearing:20, duration:3500 });
+});
+{ const el = document.createElement('div'); el.id = 'bloesem-label'; el.className = 'wegwijzer'; el.textContent = '🌸 Bloesempark';
+  const popup = new maplibregl.Popup({ offset: 14 }).setHTML('<b>🌸 Bloesempark</b><br>Zo’n 400 Japanse kersenbomen, in 2000 geschonken door de Japanese Women’s Club. Elke boom heeft een vrouwennaam. De bloei is half maart tot begin april: kies in 🗓️ Seizoen &amp; tijd een datum in die tijd. Meer op <a href="https://www.amsterdamsebos.nl/cherry-blossom-park/" target="_blank" rel="noopener">amsterdamsebos.nl</a>.');
+  new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] }).setLngLat([4.834497, 52.304094]).setPopup(popup).addTo(map);
+  const toon = () => { const z = map.getZoom(); el.style.display = z >= 13.5 && z < 19.3 ? '' : 'none'; }; map.on('zoom', toon); toon(); }
 document.getElementById('boswinkel-knop').addEventListener('click', () => {
   map.flyTo({ center:[4.85497, 52.32743], zoom:18.2, pitch:62, bearing:200, duration:3500 });
 });

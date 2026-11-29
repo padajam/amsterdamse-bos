@@ -25,7 +25,7 @@
   const BLAD = [[0, 0], [96, 0], [112, 0.35], [132, 0.95], [145, 1], [275, 1], [292, 0.8], [312, 0.35], [332, 0.05], [366, 0]];
   const HERFST = [[0, 0], [268, 0], [300, 0.7], [325, 1], [366, 1]];
   const LENTE = [[0, 0], [105, 0], [125, 1], [160, 0.35], [200, 0]];
-  const BLOESEM = [[0, 0], [85, 0], [95, 1], [120, 1], [130, 0]];
+  const BLOESEM = [[0, 0], [68, 0], [76, 1], [95, 1], [108, 0], [366, 0]];
   const BLOEMEN = [[0, 0], [60, 0.05], [80, 0.6], [110, 1], [200, 1], [250, 0.5], [290, 0.1], [366, 0]];
   const DASLOOK = [[0, 0], [70, 0], [85, 1], [125, 1], [145, 0]];
   const PADDENSTOEL = [[0, 0], [240, 0], [265, 0.6], [290, 1], [330, 0.5], [355, 0.1], [366, 0]];
@@ -33,7 +33,7 @@
   const HOUT = [[0, 0x8f9c78], [70, 0x97ab6b], [95, 0x7fc060], [150, 0x6fa84a], [250, 0x7a9a45], [290, 0x9a9050], [330, 0x8b7e5a], [366, 0x8f9c78]];
   const WATER = [[0, 0x4e8596], [90, 0x3a9bb0], [170, 0x2f93a3], [260, 0x34869a], [320, 0x42788a], [366, 0x4e8596]];
   const HERFSTKLEUREN = [hex(0xe6b422), hex(0xd9731c), hex(0xc0392b), hex(0xb8860b)];
-  const TAKKEN = [0.36, 0.30, 0.26], ZOMERBLAD = [0.42, 0.72, 0.28], LENTEBLAD = [0.62, 0.88, 0.34], BLOESEMROZE = [1, 0.72, 0.82];
+  const TAKKEN = [0.36, 0.30, 0.26], ZOMERBLAD = [0.3, 0.58, 0.2], LENTEBLAD = [0.46, 0.74, 0.26], BLOESEMROZE = [1, 0.72, 0.82];
 
   function dagVanJaar(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5); }
   function seizoenNaam(doy) { return doy >= 79 && doy < 172 ? 'lente' : doy >= 172 && doy < 266 ? 'zomer' : doy >= 266 && doy < 355 ? 'herfst' : 'winter'; }
@@ -46,7 +46,7 @@
       bladSchaal: [0.6 + 0.4 * blad, 0.5 + 0.5 * blad]      // [breedte, hoogte] van een loofkroon
     };
   }
-  function boomKleur(s, zaad, naald, bijzonder) {    // kleur van een kroon (wordt vermenigvuldigd met de grijstinten van het model)
+  function boomKleur(s, zaad, naald, bijzonder, kers) {    // kleur van een kroon (wordt vermenigvuldigd met de grijstinten van het model)
     const h1 = rnd(zaad, 9), h2 = rnd(zaad, 10), tint = 0.9 + 0.2 * h1;
     if (naald) return [0.12 * tint, 0.4 * tint, 0.18 * tint];
     if (bijzonder) return [0.95, 0.8, 0.25];
@@ -54,7 +54,8 @@
     const h = klem(s.herfst * 1.3 - 0.3 * h1, 0, 1);
     c = mixK(c, HERFSTKLEUREN[Math.floor(h2 * 4) % 4], h);
     c = mixK(TAKKEN, c, glad(s.blad, 0.1, 0.7));
-    if (s.bloesem > 0 && h2 < 0.14) c = mixK(c, BLOESEMROZE, s.bloesem);
+    if (kers && s.bloesem > 0) c = mixK(c, h1 < 0.5 ? BLOESEMROZE : [1, 0.93, 0.96], s.bloesem);
+    else if (s.bloesem > 0 && h2 < 0.14) c = mixK(c, BLOESEMROZE, s.bloesem);
     return [c[0] * tint, c[1] * tint, c[2] * tint];
   }
 
@@ -92,11 +93,11 @@
   function licht(alt) {
     const dag = glad(alt, -4, 12), bump = klem(1 - Math.abs(alt - 1) / 8, 0, 1), nacht = 1 - glad(alt, -12, 0);
     const zonKleur = alt < -3 ? [0.5, 0.6, 0.95] : mixK([1, 0.55, 0.35], [1, 0.96, 0.88], glad(alt, 0, 25));
-    const zonSterkte = 0.2 + 0.78 * glad(alt, -3, 14);
+    const zonSterkte = 0.15 + 0.7 * glad(alt, -3, 14);
     const hemel = mixK(mixK([0.04, 0.07, 0.21], [1, 0.6, 0.42], bump), [0.75, 0.9, 1], dag);
     const horizon = mixK(mixK([0.11, 0.17, 0.36], [1, 0.85, 0.63], bump), [1, 0.97, 0.87], dag);
     const o = mixK([1, 0.43, 0.2], [0.04, 0.08, 0.27], nacht), a = Math.max(0.16 * bump * (1 - nacht), 0.52 * nacht);
-    return { zonKleur, zonSterkte, hemi: 0.82, hemiKleur: mixK([0.8, 0.78, 0.92], [0.91, 0.96, 1], dag), hemiGrond: mixK([0.12, 0.15, 0.25], [0.53, 0.66, 0.36], dag),
+    return { zonKleur, zonSterkte, hemi: 0.62, hemiKleur: mixK([0.8, 0.78, 0.92], [0.91, 0.96, 1], dag), hemiGrond: mixK([0.12, 0.15, 0.25], [0.53, 0.66, 0.36], dag),
       schaduw: glad(alt, 0, 8), overlay: `rgba(${Math.round(o[0] * 255)},${Math.round(o[1] * 255)},${Math.round(o[2] * 255)},${a.toFixed(3)})`, hemelBoven: css(hemel), hemelBeneden: css(horizon) };
   }
   window.Tijd = { seizoen, boomKleur, zonStand, zonDag, licht };
@@ -108,8 +109,8 @@
   const INFO = [
     '❄️ De bomen zijn kaal. De Schotse Hooglanders blijven het hele jaar buiten.',
     '🌱 Het Bos wacht op de lente. Naaldbomen blijven groen.',
-    '🌼 De bosbodem wordt groen: de daslook komt op.',
-    '🌸 Kersenbloesem in het Bloesempark (ruim 400 bomen) en de bosbodem vol daslook.',
+    '🌼 De bosbodem wordt groen: de daslook komt op. Half maart begint de bloei in het Bloesempark.',
+    '🌸 Het Bloesempark (zo’n 400 Japanse kersenbomen) bloeit tot begin april uit. De bosbodem is vol daslook.',
     '🌿 De bomen krijgen blad, de vogels broeden.',
     '🌺 Zomer: de moeraswespenorchis en de koninginnenpage zijn te zien.',
     '☀️ Warm! De Hooglanders zoeken vaak de schaduw van het Bos op.',
