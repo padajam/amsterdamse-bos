@@ -84,7 +84,7 @@
   <h2>🦋 Wie zagen we?</h2>
   <div id="dieren-status">Waarnemingen laden…</div>
   <div id="dieren-chips"></div>
-  <div id="dieren-bron">Waarnemingen van de afgelopen 30 dagen door bezoekers via <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a>.</div>
+  <div id="dieren-bron">Alleen waarnemingen binnen het Amsterdamse Bos, van de afgelopen 30 dagen, door bezoekers via <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a>.</div>
 </div>
 
 <div id="microscoop">
@@ -251,8 +251,8 @@ document.querySelectorAll('#knoppen button').forEach(b => b.addEventListener('cl
 
 
 /* ---------- waarnemingen van bezoekers (iNaturalist) ---------- */
-const BOS_VAK = { zuid:52.275, west:4.775, noord:52.345, oost:4.895 };   // omvat het Amsterdamse Bos
 const DAGEN = 30;
+let bosPlaats = null;      // gevonden bij iNaturalist: id en grens van het Amsterdamse Bos
 const GROEPEN = {
   Aves:['🐦','Vogels'], Plantae:['🌿','Planten'], Insecta:['🦋','Insecten'], Fungi:['🍄','Paddenstoelen'],
   Mammalia:['🦊','Zoogdieren'], Reptilia:['🦎','Reptielen'], Amphibia:['🐸','Amfibieën'],
@@ -262,10 +262,31 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 let dierMarkers = [];
 const zichtbaar = new Set(Object.keys(GROEPEN));
 
+async function zoekBos() {
+  // zoek het gebied "Amsterdamse Bos" op bij iNaturalist, inclusief de echte grens
+  const r = await fetch('https://api.inaturalist.org/v1/places/autocomplete?' + new URLSearchParams({ q:'Amsterdamse Bos', per_page:10 }));
+  if (!r.ok) throw new Error('plaats zoeken: HTTP ' + r.status);
+  const lijst = (await r.json()).results || [];
+  const kies = lijst.find(p => /^amsterdamse\s*bos$/i.test(p.name || '')) || lijst.find(p => /amsterdamse\s*bos/i.test(p.name || ''));
+  if (!kies) throw new Error('Het gebied Amsterdamse Bos is niet gevonden bij iNaturalist');
+  const d = await fetch('https://api.inaturalist.org/v1/places/' + encodeURIComponent(kies.id));
+  if (!d.ok) throw new Error('plaats ophalen: HTTP ' + d.status);
+  const plaats = ((await d.json()).results || [])[0] || kies;
+  return { id: kies.id, geometrie: plaats.geometry_geojson || null };
+}
+
+function tekenGrens(geometrie) {
+  if (!geometrie || map.getSource('bosgrens')) return;
+  map.addSource('bosgrens', { type:'geojson', data:{ type:'Feature', geometry:geometrie, properties:{} } });
+  map.addLayer({ id:'bosgrens-vlak', type:'fill', source:'bosgrens', paint:{ 'fill-color':'#43a047', 'fill-opacity':0.08 } }, map.getLayer('gloed') ? 'gloed' : undefined);
+  map.addLayer({ id:'bosgrens-lijn', type:'line', source:'bosgrens', paint:{ 'line-color':'#2e7d32', 'line-width':3, 'line-dasharray':[2,1.5] } }, map.getLayer('gloed') ? 'gloed' : undefined);
+}
+
 async function haalWaarnemingen() {
+  if (!bosPlaats) { bosPlaats = await zoekBos(); tekenGrens(bosPlaats.geometrie); }
   const vanaf = new Date(Date.now() - DAGEN*864e5).toISOString().slice(0,10);
   const url = 'https://api.inaturalist.org/v1/observations?' + new URLSearchParams({
-    nelat:BOS_VAK.noord, nelng:BOS_VAK.oost, swlat:BOS_VAK.zuid, swlng:BOS_VAK.west,
+    place_id:bosPlaats.id,                       // alleen waarnemingen binnen de grens van het bos
     d1:vanaf, locale:'nl', per_page:200, order_by:'observed_on', order:'desc',
     acc_below_or_unknown:100, geoprivacy:'open', verifiable:'true'
   });
