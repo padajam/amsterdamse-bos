@@ -76,3 +76,34 @@ body.donker .ed-badge { background:#9a7414; color:#fff; }
 
 .ed-acties { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .ed-acties .groot-knop { margin:0; font-size:14px; min-height:46px; }
 @media (max-width:380px) { .ed-acties { grid-template-columns:1fr; } }
+
+#start-kaart .privacy { font-size:11px; opacity:.65; margin:-8px 0 12px; }
+
+/* editor: menu links + inhoud */
+#ed-kop { flex-wrap:nowrap; } #ed-kop #ed-hamb { margin-left:0; display:none; }
+#ed-titel { font-size:15px; opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#ed-lichaam { flex:1; display:flex; min-height:0; position:relative; }
+#ed-menu { width:250px; flex:0 0 250px; overflow-y:auto; background:#fff; padding:10px 8px 24px; box-shadow:2px 0 10px rgba(0,0,0,.08); }
+#editor #ed-inhoud { flex:1; max-width:none; margin:0; padding:16px 18px 40px; overflow-y:auto; }
+#ed-inhoud h2 { margin:6px 0 8px; font-size:20px; } #ed-inhoud h3 { margin:14px 0 6px; font-size:15px; }
+.ed-sec { margin-bottom:10px; } .ed-seckop { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; opacity:.6; padding:10px 10px 4px; }
+.ed-item { display:flex; align-items:center; gap:8px; width:100%; border:0; background:transparent; border-radius:12px; padding:10px 10px; min-height:44px; font:inherit; font-size:15px; text-align:left; color:#1b3a1f; cursor:pointer; }
+.ed-item:hover { background:#e8f5e9; } .ed-item.actief { background:#ffc83d; font-weight:700; }
+.ed-ico { width:24px; text-align:center; } .ed-lbl { flex:1; }
+.ed-teller { min-width:22px; text-align:center; border-radius:10px; padding:0 6px; font-size:12px; font-weight:700; background:#e8f5e9; } .ed-teller:empty { display:none; } .ed-teller.nieuw { background:#e53935; color:#fff; }
+#ed-sluier { display:none; }
+.ed-vink { display:inline-flex; align-items:center; gap:6px; font-size:14px; margin:0 0 10px 4px; min-height:40px; } .ed-vink input { width:20px; height:20px; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:8px 0; }
+.kpi { background:#fff; border-radius:16px; padding:12px 14px; box-shadow:0 1px 6px rgba(0,0,0,.12); display:flex; flex-direction:column; } .kpi b { font-size:26px; line-height:1.1; } .kpi span { font-size:13px; } .kpi small { font-size:11px; opacity:.65; }
+.balken { display:flex; flex-direction:column; gap:6px; }
+.balk { display:grid; grid-template-columns:minmax(90px,38%) 1fr 36px; align-items:center; gap:8px; font-size:13px; }
+.bl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .bb { background:#e8f5e9; border-radius:6px; height:14px; overflow:hidden; } .bb i { display:block; height:100%; background:#2e7d32; border-radius:6px; } .bn { text-align:right; font-weight:700; }
+@media (max-width:800px) {
+  #ed-kop #ed-hamb { display:block; width:44px; height:44px; }
+  #ed-menu { position:absolute; z-index:3; left:0; top:0; bottom:0; transform:translateX(-102%); transition:transform .2s; width:min(290px,84vw); }
+  #editor.menu-open #ed-menu { transform:none; }
+  #editor.menu-open #ed-sluier { display:block; position:absolute; inset:0; z-index:2; background:rgba(0,0,0,.35); }
+  #editor #ed-inhoud { padding:12px 12px 40px; }
+}
+body.donker #ed-menu { background:#18241b; } body.donker .ed-item { color:#e6f0e3; } body.donker .ed-item:hover { background:#2a3a2d; } body.donker .ed-item.actief { background:#9a7414; color:#fff; }
+body.donker .ed-teller { background:#2a3a2d; } body.donker .kpi { background:#18241b; } body.donker .bb { background:#2a3a2d; } body.donker .bb i { background:#7bc67e; }
