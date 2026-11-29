@@ -114,7 +114,7 @@
     throw fout;
   }
   async function laadOsm() {
-    const sleutel = 'osm-v4-' + BB_TXT;
+    const sleutel = 'osm-v5-' + BB_TXT;
     const bewaard = await cache.get(sleutel, 7 * DAG);
     if (bewaard) return bewaard;
     const bb = `(${BB_TXT})`;
@@ -124,7 +124,7 @@
       `way["waterway"~"^(stream|canal|river)$"]${bb};way["natural"="tree_row"]${bb};` +
       `way["name"="Schinkelbos"]${bb};rel["name"="Schinkelbos"]${bb};` +
       `node["amenity"="bench"]${bb};node["leisure"="picnic_table"]${bb};);out geom qt;`;
-    const qB = `[out:json][timeout:60];way["highway"~"^(footway|path|cycleway|pedestrian|track|bridleway)$"]${bb};out geom qt;`;
+    const qB = `[out:json][timeout:60];way["highway"~"^(footway|path|cycleway|pedestrian|track|bridleway|motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street)(_link)?$"]["access"!~"^(private|no)$"]${bb};out geom qt;`;
     const [a, b] = await Promise.all([overpass(qA), overpass(qB).catch(() => ({ elements: [] }))]);
     const els = (a.elements || []).concat(b.elements || []);
     cache.set(sleutel, els);
@@ -179,7 +179,7 @@
           for (const b of buiten) w.water.push(maakVlak([b, ...binnen.filter(h => inRingen(h[0][0], h[0][1], [b]))]));
         }
       } else if (t.waterway && geo) w.waterlijnen.push(geo);
-      else if (t.highway && geo) w.paden.push({ geo, soort: t.highway === 'cycleway' ? 'fiets' : /^(track|bridleway|service|living_street)$/.test(t.highway) ? 'zand' : 'pad' });
+      else if (t.highway && geo) w.paden.push({ geo, soort: t.highway === 'cycleway' ? 'fiets' : /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential)(_link)?$/.test(t.highway) ? 'weg' : /^(service|living_street)$/.test(t.highway) ? 'straat' : /^(track|bridleway)$/.test(t.highway) ? 'zand' : 'pad' });
       else if (t.natural === 'tree_row' && geo) w.rijen.push(geo);
     }
     return w;
@@ -413,7 +413,7 @@
     map.addLayer({ id: 'water-ondiep', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#8fe0d0', 'line-opacity': 0.75, 'line-width': breed(1.5, 70), 'line-blur': breed(1, 40) } }, voor);
     map.addLayer({ id: 'water-rand', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.95, 'line-width': breed(0.8, 22) } }, voor);
     // paden per soort: fietspad (rood asfalt met stippellijn), wandelpad (zand), onverhard (grind)
-    const SOORTEN = { fiets: ['#a86a50', '#e8a98c', 0.75], pad: ['#a8793f', '#d9bf88', 0.8], zand: ['#9a7c4c', '#dcc592', 1.0] };
+    const SOORTEN = { weg: ['#33373d', '#666b74', 1.5], straat: ['#41454c', '#767b84', 1.05], fiets: ['#8f3326', '#d9574a', 0.75], pad: ['#a8793f', '#d9bf88', 0.8], zand: ['#9a7c4c', '#dcc592', 1.0] };
     for (const [s, f] of [['pad', 0.8], ['zand', 1.0]]) map.addLayer({ id: 'pad-gras-' + s, type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], s], minzoom: 15, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#5fae3c', 'line-opacity': 0.5, 'line-width': breed(2.8 * f, 120 * f), 'line-blur': breed(1, 26) } }, voor);      // zachte grasrand langs het pad
     for (const [s, [rand, vul, f]] of Object.entries(SOORTEN)) {
       const filter = ['==', ['get', 'soort'], s];
@@ -431,7 +431,12 @@
       p('pad-blad1-', '#e0902f', [0.05, 9], breed(0.35, 13), 0, [10, 2], 0.9);
       p('pad-blad2-', '#a8c94a', [0.05, 13], breed(0.3, 11), 0, [-12, -3], 0.9);
     }
-    for (const [s, kl] of [['fiets', ['#8a4f3b', '#f4b79c']]]) {
+    for (const [s, f, streep] of [['weg', 1.5, true], ['straat', 1.05, false]]) {      // autowegen: asfalt met kantstrepen en stippellijn (straatjes: alleen asfalt)
+      const filter = ['==', ['get', 'soort'], s], l = (id, br, off, dash, op) => map.addLayer({ id: id + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'butt' }, paint: Object.assign({ 'line-color': '#f4f1e8', 'line-opacity': op, 'line-width': br, 'line-offset': off }, dash ? { 'line-dasharray': dash } : {}) }, voor);
+      if (streep) { [-1, 1].forEach(z => l('weg-kant' + (z < 0 ? 'a-' : 'b-'), breed(0.1, 2.4), breed(0.5 * z * f, 25 * z * f), null, 0.9)); l('weg-midden-', breed(0.12, 3), 0, [3.5, 3], 0.95); }
+      map.addLayer({ id: 'weg-korrel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e2024', 'line-opacity': 0.35, 'line-dasharray': [0.05, 1.3], 'line-width': breed(0.2 * f, 9 * f), 'line-translate': [2, -1] } }, voor);
+    }
+    for (const [s, kl] of [['fiets', ['#6e2218', '#f08a7a']]]) {
       const filter = ['==', ['get', 'soort'], s];
       map.addLayer({ id: 'pad-korrel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[0], 'line-opacity': 0.5, 'line-dasharray': [0.05, 1.4], 'line-width': breed(0.3, 11), 'line-translate': [1, -1] } }, voor);
       map.addLayer({ id: 'pad-glans-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[1], 'line-opacity': 0.55, 'line-dasharray': [0.05, 2.1], 'line-width': breed(0.25, 9), 'line-translate': [-2, 1] } }, voor);
@@ -499,6 +504,7 @@
     // paden in meters: voor bankjes en wandelaars
     const segmenten = [], routes = [];
     for (const { l, soort } of padenSoort) {
+      if (soort === 'weg' || soort === 'straat') continue;
       const pts = l.map(p => naarMeters(p[0], p[1])), cum = [0];
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i]; segmenten.push([a[0], a[1], b[0], b[1]]);
