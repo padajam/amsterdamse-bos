@@ -25,7 +25,7 @@
   const BLAD = [[0, 0], [96, 0], [112, 0.35], [132, 0.95], [145, 1], [275, 1], [292, 0.8], [312, 0.35], [332, 0.05], [366, 0]];
   const HERFST = [[0, 0], [268, 0], [300, 0.7], [325, 1], [366, 1]];
   const LENTE = [[0, 0], [105, 0], [125, 1], [160, 0.35], [200, 0]];
-  const BLOESEM = [[0, 0], [85, 0], [95, 1], [120, 1], [130, 0]];
+  const BLOESEM = [[0, 0], [68, 0], [76, 1], [95, 1], [108, 0], [366, 0]];
   const BLOEMEN = [[0, 0], [60, 0.05], [80, 0.6], [110, 1], [200, 1], [250, 0.5], [290, 0.1], [366, 0]];
   const DASLOOK = [[0, 0], [70, 0], [85, 1], [125, 1], [145, 0]];
   const PADDENSTOEL = [[0, 0], [240, 0], [265, 0.6], [290, 1], [330, 0.5], [355, 0.1], [366, 0]];
@@ -46,7 +46,7 @@
       bladSchaal: [0.6 + 0.4 * blad, 0.5 + 0.5 * blad]      // [breedte, hoogte] van een loofkroon
     };
   }
-  function boomKleur(s, zaad, naald, bijzonder) {    // kleur van een kroon (wordt vermenigvuldigd met de grijstinten van het model)
+  function boomKleur(s, zaad, naald, bijzonder, kers) {    // kleur van een kroon (wordt vermenigvuldigd met de grijstinten van het model)
     const h1 = rnd(zaad, 9), h2 = rnd(zaad, 10), tint = 0.9 + 0.2 * h1;
     if (naald) return [0.12 * tint, 0.4 * tint, 0.18 * tint];
     if (bijzonder) return [0.95, 0.8, 0.25];
@@ -54,7 +54,8 @@
     const h = klem(s.herfst * 1.3 - 0.3 * h1, 0, 1);
     c = mixK(c, HERFSTKLEUREN[Math.floor(h2 * 4) % 4], h);
     c = mixK(TAKKEN, c, glad(s.blad, 0.1, 0.7));
-    if (s.bloesem > 0 && h2 < 0.14) c = mixK(c, BLOESEMROZE, s.bloesem);
+    if (kers && s.bloesem > 0) c = mixK(c, h1 < 0.5 ? BLOESEMROZE : [1, 0.93, 0.96], s.bloesem);
+    else if (s.bloesem > 0 && h2 < 0.14) c = mixK(c, BLOESEMROZE, s.bloesem);
     return [c[0] * tint, c[1] * tint, c[2] * tint];
   }
 
@@ -108,8 +109,8 @@
   const INFO = [
     '❄️ De bomen zijn kaal. De Schotse Hooglanders blijven het hele jaar buiten.',
     '🌱 Het Bos wacht op de lente. Naaldbomen blijven groen.',
-    '🌼 De bosbodem wordt groen: de daslook komt op.',
-    '🌸 Kersenbloesem in het Bloesempark (ruim 400 bomen) en de bosbodem vol daslook.',
+    '🌼 De bosbodem wordt groen: de daslook komt op. Half maart begint de bloei in het Bloesempark.',
+    '🌸 Het Bloesempark (zo’n 400 Japanse kersenbomen) bloeit tot begin april uit. De bosbodem is vol daslook.',
     '🌿 De bomen krijgen blad, de vogels broeden.',
     '🌺 Zomer: de moeraswespenorchis en de koninginnenpage zijn te zien.',
     '☀️ Warm! De Hooglanders zoeken vaak de schaduw van het Bos op.',

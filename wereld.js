@@ -12,6 +12,18 @@
   const ORIGIN = { lon: 4.835, lat: 52.319 };
   const M_LAT = 111320, M_LON = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
   const BOSWINKEL = { lon: 4.854973, lat: 52.327431, draai: 0.35 };   // plek: visitamstelveen.nl; afmetingen en richting zijn geschat
+  const BLOESEMPARK = { lon: 4.834497, lat: 52.304094 };      // plek: komoot.com; indeling (raster van ±400 bomen) is een schatting
+  let kersCache = null;
+  function kersBomen() {
+    if (kersCache) return kersCache;
+    kersCache = [];
+    for (let iy = -10; iy < 10; iy++) for (let ix = -10; ix < 10; ix++) {
+      const dx = (ix + 0.5) * 9, dy = (iy + 0.5) * 9; if (Math.hypot(dx, dy) < 28) continue;       // open binnencirkel
+      const h = hash('kers' + ix + '_' + iy), lon = BLOESEMPARK.lon + dx / M_LON, lat = BLOESEMPARK.lat + dy / M_LAT, [x, y] = naarMeters(lon, lat);
+      kersCache.push({ x, y, lon, lat, h: 6 + rnd(h, 3) * 2, r: 2.5 + rnd(h, 4) * 0.7, naald: false, kers: true, zaad: h });
+    }
+    return kersCache;
+  }
   let moment = { s: null, zon: null }, bomenLijst = [];
   const KL = () => moment.s ? { gras: moment.s.gras, hout: moment.s.hout, water: moment.s.water } : { gras: '#b6de7a', hout: '#86bb55', water: '#2f93a3' };
   const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -878,20 +890,23 @@
         lijst.push({ x, y, lon: p.lon, lat: p.lat, h: p.hoogte, r: Math.max(2.6, Math.min(6, p.hoogte * 0.2)), naald: p.naald, bijzonder: p.bijzonder, zaad: hash(p.id) });
       }
       for (const r of wereld.rijen) { const h = hash('rij' + Math.round(r.x) + '_' + Math.round(r.y)); lijst.push({ x: r.x, y: r.y, lon: r.lon, lat: r.lat, h: 12 + rnd(h, 1) * 6, r: 2.8 + rnd(h, 2), naald: false, zaad: h }); }
+      for (const k of kersBomen()) lijst.push(k);
       strooi(lijst, z >= 16.8 ? struiken : null, bloemen, gras);
     }
     const { kroon, stam, takken, struik, bloem, dummy, kleur } = sc, n = Math.min(lijst.length, MAX_BOMEN);
     let nt = 0;
     for (let i = 0; i < n; i++) {
       const t = lijst[i], z0 = hoogte(t.lon, t.lat), stamH = t.h * 0.42, rot = rnd(t.zaad, 8) * 6.28, r = t.r, hoog = t.naald ? 1.7 : 0.95, smal = t.naald ? 0.72 : 1;
-      const bl = S && !t.naald ? 0.06 + 0.94 * Math.max(0, Math.min(1, (S.blad - 0.05) / 0.85)) : 1;       // bladerdek: kaal in de winter
+      let bl = S && !t.naald ? 0.06 + 0.94 * Math.max(0, Math.min(1, (S.blad - 0.05) / 0.85)) : 1;
+      if (t.kers && S) bl = Math.max(bl, 0.35 + 0.65 * S.bloesem);       // bloesem vult de kroon       // bladerdek: kaal in de winter
       dummy.position.set(t.x, t.y, z0); dummy.rotation.set(0, 0, rot); dummy.scale.set(0.35 + r * 0.1, 0.35 + r * 0.1, stamH + r * 0.4); dummy.updateMatrix(); stam.setMatrixAt(i, dummy.matrix);
       dummy.position.set(t.x, t.y, z0 + stamH + r * 0.55 * hoog); dummy.scale.set(r * smal * bl, r * smal * bl, r * hoog * (0.55 + 0.45 * bl)); dummy.updateMatrix(); kroon.setMatrixAt(i, dummy.matrix);
       if (!t.naald) { dummy.scale.set(r * 0.9, r * 0.9, r * hoog * 0.95); dummy.updateMatrix(); takken.setMatrixAt(nt++, dummy.matrix); }
-      const tint = S && T ? T.boomKleur(S, t.zaad, t.naald, t.bijzonder) : (t.bijzonder ? [1.35, 1.2, 0.45] : t.naald ? [0.3, 0.6, 0.4] : [0.42, 0.72, 0.28]);
+      const tint = S && T ? T.boomKleur(S, t.zaad, t.naald, t.bijzonder, t.kers) : (t.bijzonder ? [1.35, 1.2, 0.45] : t.naald ? [0.3, 0.6, 0.4] : [0.42, 0.72, 0.28]);
       kleur.setRGB(tint[0], tint[1], tint[2]); kroon.setColorAt(i, kleur);
       // paddenstoelen in de herfst, daslook in het voorjaar
       if (z >= 16.8 && S) {
+        if (t.kers && S.bloesem > 0.4 && bloemen.length < MAX_BLOEMEN - 3) for (let q = 0; q < 2; q++) bloemen.push({ x: t.x + (rnd(t.zaad, 110 + q) - 0.5) * t.r * 2.4, y: t.y + (rnd(t.zaad, 115 + q) - 0.5) * t.r * 2.4, lon: t.lon, lat: t.lat, s: 0.5, kleur: 2, dasl: true, zaad: t.zaad + q });       // bloembladeren op het gras
         if (S.daslook > 0.2 && rnd(t.zaad, 61) < S.daslook * 0.7 && bloemen.length < MAX_BLOEMEN - 4) for (let q = 0; q < 3; q++) bloemen.push({ x: t.x + (rnd(t.zaad, 70 + q) - 0.5) * r * 2.2, y: t.y + (rnd(t.zaad, 80 + q) - 0.5) * r * 2.2, lon: t.lon, lat: t.lat, s: 0.65, kleur: 0, dasl: true, zaad: t.zaad + q });
       }
     }
