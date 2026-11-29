@@ -413,16 +413,12 @@
     map.addLayer({ id: 'water-ondiep', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#8fe0d0', 'line-opacity': 0.75, 'line-width': breed(1.5, 70), 'line-blur': breed(1, 40) } }, voor);
     map.addLayer({ id: 'water-rand', type: 'line', source: 'wereld-water', minzoom: 14, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.95, 'line-width': breed(0.8, 22) } }, voor);
     // paden per soort: fietspad (rood asfalt met stippellijn), wandelpad (zand), onverhard (grind)
-    const SOORTEN = { weg: ['#33373d', '#666b74', 1.5], straat: ['#41454c', '#767b84', 1.05], fiets: ['#8f3326', '#d9574a', 0.75], pad: ['#a8793f', '#d9bf88', 0.8], zand: ['#9a7c4c', '#dcc592', 1.0] };
+    const SOORTEN = { weg: ['#33373d', '#666b74', 1.5], straat: ['#41454c', '#767b84', 1.05], fiets: ['#8a5f55', '#c98276', 0.75], pad: ['#a8793f', '#d9bf88', 0.8], zand: ['#9a7c4c', '#dcc592', 1.0] };
     for (const [s, f] of [['pad', 0.8], ['zand', 1.0]]) map.addLayer({ id: 'pad-gras-' + s, type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], s], minzoom: 15, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#5fae3c', 'line-opacity': 0.5, 'line-width': breed(2.8 * f, 120 * f), 'line-blur': breed(1, 26) } }, voor);      // zachte grasrand langs het pad
     for (const [s, [rand, vul, f]] of Object.entries(SOORTEN)) {
       const filter = ['==', ['get', 'soort'], s];
       map.addLayer({ id: 'pad-rand-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rand, 'line-width': breed(1.9 * f, 80 * f) } }, voor);
       map.addLayer({ id: 'pad-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': vul, 'line-width': breed(1.4 * f, 62 * f) } }, voor);
-    }
-    for (const [s, f] of [['pad', 0.8], ['zand', 1.0]]) {         // kinderkopjes: twee rijen lichte stenen op een donkerder pad
-      const filter = ['==', ['get', 'soort'], s];
-      [[-1, [2.2, 0.55]], [1, [1.6, 0.6]]].forEach(([z, dash]) => map.addLayer({ id: 'pad-steen-' + s + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter, minzoom: 15.5, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#f7ebcb', 'line-dasharray': dash, 'line-offset': breed(0.34 * z * f, 14 * z * f), 'line-width': breed(0.46 * f, 21 * f) } }, voor));
     }
     for (const [s, f] of [['pad', 0.8], ['zand', 1.0]]) {         // randstenen, gevallen blaadjes en voegen
       const filter = ['==', ['get', 'soort'], s], p = (id, kleur, dash, br, off, tr, op) => map.addLayer({ id: id + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kleur, 'line-opacity': op, 'line-dasharray': dash, 'line-width': br, 'line-offset': off, 'line-translate': tr } }, voor);
@@ -442,7 +438,7 @@
       map.addLayer({ id: 'pad-glans-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[1], 'line-opacity': 0.55, 'line-dasharray': [0.05, 2.1], 'line-width': breed(0.25, 9), 'line-translate': [-2, 1] } }, voor);
     }
     for (const z of [-1, 1]) map.addLayer({ id: 'brug-leuning-' + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'brug'], true], minzoom: 16, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#e8e2d2', 'line-width': breed(0.25, 10), 'line-offset': breed(0.9 * z, 38 * z) } }, voor);
-    map.addLayer({ id: 'pad-midden', type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], 'fiets'], minzoom: 15.5, paint: { 'line-color': '#fff6e8', 'line-opacity': 0.85, 'line-dasharray': [3, 3], 'line-width': breed(0.1, 3.5) } }, voor);
+    map.addLayer({ id: 'pad-midden', type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], 'fiets'], minzoom: 15.5, paint: { 'line-color': '#fff6e8', 'line-opacity': 0.5, 'line-dasharray': [3, 3], 'line-width': breed(0.1, 3.5) } }, voor);
   }
 
   function schinkelRingen() {               // de stukken van het Schinkelbos (lijst van ringen-sets)
