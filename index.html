@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amsterdamse Bos 3D</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <style>html, body, #map { height: 100%; margin: 0; }</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/liberty', // gratis, 3D-gebouwen
+  center: [4.835, 52.319],
+  zoom: 15,
+  pitch: 60,
+  bearing: -20
+});
+map.addControl(new maplibregl.NavigationControl());
+
+// puntje -> klein zeshoekje van ~3 m, zodat het als 3D-boom kan worden getekend
+function hexagon([lon, lat], r = 3) {
+  const dLat = r / 111320;
+  const dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
+  const ring = [];
+  for (let i = 0; i <= 6; i++) {
+    const a = (i / 6) * 2 * Math.PI;
+    ring.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
+  }
+  return [ring];
+}
+
+map.on('load', async () => {
+  const data = await (await fetch('bomen.geojson')).json();
+
+  const trees = {
+    type: 'FeatureCollection',
+    features: data.features
+      .filter(f => f.geometry.type === 'Point')
+      .map(f => ({
+        type: 'Feature',
+        properties: f.properties,
+        geometry: { type: 'Polygon', coordinates: hexagon(f.geometry.coordinates) }
+      }))
+  };
+
+  map.addSource('bomen', { type: 'geojson', data: trees });
+  map.addLayer({
+    id: 'bomen',
+    type: 'fill-extrusion',
+    source: 'bomen',
+    paint: {
+      'fill-extrusion-color': '#2e7d32',
+      'fill-extrusion-height': ['to-number', ['get', 'height'], 10],
+      'fill-extrusion-opacity': 0.9
+    }
+  });
+
+  map.on('click', 'bomen', e => {
+    const p = e.features[0].properties;
+    const html = `<b>${p.species || p['species:nl'] || p.genus || 'Boom'}</b><br>` +
+      (p.height ? `Hoogte: ${p.height} m<br>` : '') +
+      (p.start_date ? `Geplant: ${p.start_date}` : '');
+    new maplibregl.Popup().setLngLat(e.lngLat).setHTML(html).addTo(map);
+  });
+  map.on('mouseenter', 'bomen', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'bomen', () => map.getCanvas().style.cursor = '');
+});
+</script>
+</body>
+</html>
