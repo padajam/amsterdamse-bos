@@ -2,6 +2,6 @@
 // De "anon"-sleutel is bedoeld om openbaar in een website te staan; de rechten worden bewaakt door
 // de regels in supabase/setup.sql. Zet hier NOOIT de "service_role"-sleutel neer.
 window.BOS_CONFIG = {
-  supabaseUrl: '',   // bijv. https://abcdefgh.supabase.co
-  supabaseKey: ''    // de "anon public"-sleutel
+  supabaseUrl: 'https://supabase.com/dashboard/project/ehebavjujrsvinkhwsfj',   // bijv. https://abcdefgh.supabase.co
+  supabaseKey: 'sb_publishable_nS6UpZpQlSZwFIcAksNsew_Me8uuSjD'    // de "anon public"-sleutel
 };
