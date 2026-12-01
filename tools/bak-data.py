@@ -313,13 +313,46 @@ def bak_plekken():
     bewaar('plekken.json', json.dumps(uit, ensure_ascii=False, separators=(',', ':')))
 
 
+GEBOUW_TAGS = ('building', 'name', 'height', 'building:levels', 'roof:shape', 'amenity', 'leisure', 'sport', 'shop', 'tourism', 'club')
+
+
+def bak_gebouwen():
+    """Voetafdrukken van alle gebouwen in het Bos en tot 100 m erbuiten, met soort, naam en hoogte."""
+    from shapely.geometry import shape, Polygon, Point
+    from shapely.ops import unary_union
+    from shapely.affinity import scale
+    q = f'[out:json][timeout:120];(way["building"]({BB_TXT});rel["building"]({BB_TXT}););out geom tags qt;'
+    els = overpass(q)['elements']
+    kx = math.cos(math.radians(52.31)) * 111320; ky = 111320
+    osm = json.load(open(os.path.join(DATA, 'osm.json'), encoding='utf-8'))['elementen']
+    vl = [shape(g).buffer(0) for g in json.load(open(os.path.join(DATA, 'grens.json')))['geometrieen']]
+    vl += [Polygon(el['g']).buffer(0) for el in osm if (el.get('tags') or {}).get('name') == 'Schinkelbos' and el.get('g') and len(el['g']) > 3]
+    grens = scale(unary_union(vl), kx, ky, origin=(0, 0))
+    gebied, binnen = grens.buffer(100), grens
+    uit = []
+    for el in els:
+        if el['type'] == 'way': ring = el.get('geometry') or []
+        else: ring = next((m.get('geometry') for m in el.get('members', []) if m.get('role') == 'outer' and m.get('geometry')), [])
+        ring = [(round(p['lon'], 6), round(p['lat'], 6)) for p in ring if p]
+        if len(ring) < 4: continue
+        pm = Polygon([(x * kx, y * ky) for x, y in ring])
+        if not pm.is_valid: pm = pm.buffer(0)
+        if pm.is_empty or not gebied.intersects(pm): continue
+        t = {k: v for k, v in (el.get('tags') or {}).items() if k in GEBOUW_TAGS}
+        c = pm.centroid
+        uit.append({'r': ring, 't': t, 'b': bool(binnen.contains(Point(c.x, c.y)))})
+    if len(uit) < 50: raise RuntimeError(f'verdacht weinig gebouwen: {len(uit)}')
+    print(f'  {len(uit)} gebouwen, waarvan {sum(g["b"] for g in uit)} in het Bos')
+    bewaar('gebouwen.json', json.dumps(uit, ensure_ascii=False, separators=(',', ':')))
+
+
 if __name__ == '__main__':
     mislukt = []
     for naam, f in [('grens', bak_grens), ('ahn', bak_ahn), ('osm', bak_osm)]:
         print(naam + '…')
         try: f()
         except Exception as e: print(f'  {naam} niet gelukt: {e}'); mislukt.append(naam)
-    for naam, f in [('bruggen', bak_bruggen), ('plekken', bak_plekken)]:
+    for naam, f in [('bruggen', bak_bruggen), ('plekken', bak_plekken), ('gebouwen', bak_gebouwen)]:
         print(naam + '…')
         try: f()
         except Exception as e: print(f'  {naam} niet gelukt: {e}')
