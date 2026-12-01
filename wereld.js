@@ -106,7 +106,8 @@
     let fout;
     for (const url of OVERPASS) {
       try {
-        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q) });
+        const stop = new AbortController(), klok = setTimeout(() => stop.abort(), 25000);     // nooit eindeloos wachten op een drukke server
+        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), signal: stop.signal }).finally(() => clearTimeout(klok));
         if (r.ok) return await r.json();
         fout = new Error('Overpass HTTP ' + r.status);
       } catch (e) { fout = e; }
@@ -114,7 +115,11 @@
     throw fout;
   }
   async function laadOsm() {
-    const sleutel = 'osm-v5-' + BB_TXT;
+    try {                                   // 1. vooraf klaargezet in data/osm.json (snel, elke week bijgewerkt door tools/bak-data.py)
+      const r = await fetch('data/osm.json');
+      if (r.ok) { const d = await r.json(); if (d.bb === BB_TXT && d.elementen && d.elementen.length) return d.elementen; }
+    } catch (e) { console.warn('data/osm.json niet bruikbaar, dan live ophalen:', e); }
+    const sleutel = 'osm-v5-' + BB_TXT;     // 2. eerder bewaard in deze browser, 3. live bij OpenStreetMap
     const bewaard = await cache.get(sleutel, 7 * DAG);
     if (bewaard) return bewaard;
     const bb = `(${BB_TXT})`;
@@ -276,7 +281,19 @@
     for (let i = 0; i < data.length; i++) if (isNaN(data[i])) data[i] = 0;
     return { b, h, data };
   }
+  async function laadAhnKlaar() {           // vooraf klaargezet als 'terrarium'-plaatje (data/ahn.png), veel kleiner dan de TIFF
+    const [meta, beeld] = await Promise.all([fetch('data/ahn.json').then(r => r.ok ? r.json() : null),
+      fetch('data/ahn.png').then(r => r.ok ? r.blob() : null).then(b => b && createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))]);
+    if (!meta || !beeld || beeld.width !== meta.b || beeld.height !== meta.h) return false;
+    const c = document.createElement('canvas'); c.width = meta.b; c.height = meta.h;
+    const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(beeld, 0, 0);
+    const px = ctx.getImageData(0, 0, meta.b, meta.h).data, data = new Float32Array(meta.b * meta.h);
+    for (let i = 0; i < data.length; i++) data[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+    ahn = { minX: meta.minX, maxY: meta.maxY, b: meta.b, h: meta.h, data, res: meta.res };
+    return true;
+  }
   async function laadAhn() {
+    try { if (await laadAhnKlaar()) return true; } catch (e) { console.warn('data/ahn.png niet bruikbaar, dan live ophalen:', e); }
     const hoeken = [[BB.w, BB.z], [BB.o, BB.z], [BB.w, BB.n], [BB.o, BB.n]].map(p => naarRD(p[0], p[1]));
     const minX = Math.floor(Math.min(...hoeken.map(p => p[0]))), maxX = Math.ceil(Math.max(...hoeken.map(p => p[0])));
     const minY = Math.floor(Math.min(...hoeken.map(p => p[1]))), maxY = Math.ceil(Math.max(...hoeken.map(p => p[1])));

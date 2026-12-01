@@ -4,15 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Amsterdamse Bos 3D</title>
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+  <link rel="preconnect" href="https://s3.amazonaws.com" crossorigin>
+  <link rel="preload" href="data/osm.json" as="fetch" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="app.css">
   <style>
-    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Light.ttf') format('truetype'); font-weight:300; font-style:normal; font-display:swap; }
-    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Regular.ttf') format('truetype'); font-weight:400; font-style:normal; font-display:swap; }
-    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Italic.ttf') format('truetype'); font-weight:400; font-style:italic; font-display:swap; }
-    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Bold.ttf') format('truetype'); font-weight:600 700; font-style:normal; font-display:swap; }
-    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-BoldItalic.ttf') format('truetype'); font-weight:600 700; font-style:italic; font-display:swap; }
-    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-ExtraBold.ttf') format('truetype'); font-weight:800 900; font-style:normal; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Light.woff2') format('woff2'), url('fonts/AmsterdamSans-Light.ttf') format('truetype'); font-weight:300; font-style:normal; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Regular.woff2') format('woff2'), url('fonts/AmsterdamSans-Regular.ttf') format('truetype'); font-weight:400; font-style:normal; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Italic.woff2') format('woff2'), url('fonts/AmsterdamSans-Italic.ttf') format('truetype'); font-weight:400; font-style:italic; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-Bold.woff2') format('woff2'), url('fonts/AmsterdamSans-Bold.ttf') format('truetype'); font-weight:600 700; font-style:normal; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-BoldItalic.woff2') format('woff2'), url('fonts/AmsterdamSans-BoldItalic.ttf') format('truetype'); font-weight:600 700; font-style:italic; font-display:swap; }
+    @font-face { font-family:'Amsterdam Sans'; src:url('fonts/AmsterdamSans-ExtraBold.woff2') format('woff2'), url('fonts/AmsterdamSans-ExtraBold.ttf') format('truetype'); font-weight:800 900; font-style:normal; font-display:swap; }
     :root { --groen:#2e7d32; --licht:#e8f5e9; --geel:#ffc83d; --bruin:#8d6e63; --inkt:#1b3a1f; }
     html, body, #map { height:100%; margin:0; }
     body, button, input, .maplibregl-ctrl, .maplibregl-popup-content { font-family: "Amsterdam Sans", "Trebuchet MS", system-ui, sans-serif; }
@@ -487,6 +490,10 @@ async function vindGebied(naam, patroon, verplicht) {
 }
 async function zoekBos() {
   // het Amsterdamse Bos, plus het Schinkelbos (dat hoort er ook bij)
+  try {                                     // vooraf klaargezet in data/grens.json (tools/bak-data.py)
+    const r = await fetch('data/grens.json');
+    if (r.ok) { const d = await r.json(); if (d && d.geometrieen && d.geometrieen.length) return d; }
+  } catch (e) { console.warn('data/grens.json niet bruikbaar, dan live ophalen:', e); }
   const bewaard = await cache.get('inat-plaats-v1', 7 * 864e5);
   if (bewaard) return bewaard;
   const [bos, schinkel] = await Promise.all([ vindGebied('Amsterdamse Bos', 'amsterdamse\\s*bos', true), vindGebied('Schinkelbos', 'schinkelbos', false) ]);
