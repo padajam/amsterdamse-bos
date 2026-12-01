@@ -114,10 +114,18 @@
     }
     throw fout;
   }
+  function uitpakken(els) {                 // data/osm.json bewaart lijnen kort als [lon, lat]; terug naar de vorm van Overpass
+    const geo = g => g.map(p => ({ lon: p[0], lat: p[1] }));
+    for (const el of els) {
+      if (el.g) { el.geometry = geo(el.g); delete el.g; }
+      if (el.members) for (const m of el.members) if (m.g) { m.geometry = geo(m.g); delete m.g; }
+    }
+    return els;
+  }
   async function laadOsm() {
     try {                                   // 1. vooraf klaargezet in data/osm.json (snel, elke week bijgewerkt door tools/bak-data.py)
       const r = await fetch('data/osm.json');
-      if (r.ok) { const d = await r.json(); if (d.bb === BB_TXT && d.elementen && d.elementen.length) return d.elementen; }
+      if (r.ok) { const d = await r.json(); if (d.bb === BB_TXT && d.elementen && d.elementen.length) return uitpakken(d.elementen); }
     } catch (e) { console.warn('data/osm.json niet bruikbaar, dan live ophalen:', e); }
     const sleutel = 'osm-v5-' + BB_TXT;     // 2. eerder bewaard in deze browser, 3. live bij OpenStreetMap
     const bewaard = await cache.get(sleutel, 7 * DAG);
@@ -480,7 +488,7 @@
         bosExtra = [[ring]];                    // een ovaal rond het middelpunt
       }
     }
-    tekenGrens(); haalExtraWaarnemingen().catch(e => console.warn(e));
+    tekenGrens();
 
     // rasters
     const sets = grensSets();

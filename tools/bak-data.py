@@ -59,11 +59,64 @@ def bak_osm():
           f'node["amenity"="bench"]{bb};node["leisure"="picnic_table"]{bb};);out geom qt;')
     qB = ('[out:json][timeout:60];way["highway"~"^(footway|path|cycleway|pedestrian|track|bridleway|motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street)(_link)?$"]["access"!~"^(private|no)$"]' + bb + ';out geom qt;')
     els = overpass(qA)['elements'] + overpass(qB)['elements']
-    for el in els:                                 # 'bounds' gebruikt de kaart niet
-        el.pop('bounds', None)
-        for m in el.get('members', []): m.pop('bounds', None)
     if len(els) < 500: raise RuntimeError(f'verdacht weinig elementen: {len(els)}')
-    bewaar('osm.json', json.dumps({'gemaakt': time.strftime('%Y-%m-%d'), 'bb': BB_TXT, 'elementen': els}, separators=(',', ':')))
+    bewaar_osm(els)
+
+
+TAGS = {'amenity', 'leisure', 'direction', 'name', 'natural', 'landuse', 'waterway', 'highway', 'bridge', 'layer',
+        'bridge:structure', 'bridge:name', 'material', 'access', 'surface', 'bicycle', 'foot', 'horse', 'ref'}
+
+
+def bewaar_osm(els):
+    """Klein maken: alleen wat binnen 300 m van het Bos ligt, alleen gebruikte labels, coördinaten als [lon, lat] (7 decimalen = cm)."""
+    from shapely.geometry import shape, Point, LineString, Polygon
+    from shapely.ops import unary_union
+    kx = math.cos(math.radians(52.31)) * 111320; ky = 111320          # graden -> meters
+    m = lambda lon, lat: (lon * kx, lat * ky)
+    vlakken = []
+    try:
+        for g in json.load(open(os.path.join(DATA, 'grens.json')))['geometrieen']:
+            vlakken.append(shape(g))
+    except Exception as e:
+        print('  geen grens, dan niet bijsnijden:', e)
+    for el in els:
+        if (el.get('tags') or {}).get('name') == 'Schinkelbos' and el.get('geometry') and len(el['geometry']) > 3:
+            vlakken.append(Polygon([(p['lon'], p['lat']) for p in el['geometry']]))
+    gebied = None
+    if vlakken:
+        from shapely.affinity import scale
+        gebied = scale(unary_union([v.buffer(0) for v in vlakken]), kx, ky, origin=(0, 0)).buffer(300)
+
+    def binnen(punten):
+        if gebied is None or not punten: return True
+        pm = [m(lon, lat) for lon, lat in punten]
+        return gebied.intersects(LineString(pm) if len(pm) > 1 else Point(pm[0]))
+
+    r7 = lambda v: round(v, 7)
+    uit = []
+    for el in els:
+        t = {k: v for k, v in (el.get('tags') or {}).items() if k in TAGS}
+        n = {'type': el['type'], 'id': el['id']}
+        if t: n['tags'] = t
+        if el['type'] == 'node':
+            if not binnen([(el['lon'], el['lat'])]): continue
+            n['lon'], n['lat'] = r7(el['lon']), r7(el['lat'])
+        elif el['type'] == 'way':
+            g = [(r7(p['lon']), r7(p['lat'])) for p in el.get('geometry') or [] if p]
+            if not g or not binnen(g): continue
+            n['g'] = g
+        else:
+            leden, alle = [], []
+            for lid in el.get('members') or []:
+                l = {'type': lid['type'], 'role': lid.get('role', '')}
+                if lid.get('geometry'):
+                    l['g'] = [(r7(p['lon']), r7(p['lat'])) for p in lid['geometry'] if p]; alle += l['g']
+                leden.append(l)
+            if not binnen(alle): continue
+            n['members'] = leden
+        uit.append(n)
+    print(f'  {len(uit)} van {len(els)} elementen binnen 300 m van het Bos')
+    bewaar('osm.json', json.dumps({'gemaakt': time.strftime('%Y-%m-%d'), 'bb': BB_TXT, 'versie': 2, 'elementen': uit}, separators=(',', ':')))
 
 
 def vind_gebied(naam, patroon):

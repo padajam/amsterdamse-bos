@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install numpy pillow
+      - run: pip install numpy pillow shapely
       - run: python tools/bak-data.py
       - name: Opslaan als er iets veranderd is
         run: |

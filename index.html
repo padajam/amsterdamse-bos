@@ -204,14 +204,6 @@
       <h3>Bosiconen</h3>
       <div id="iconen"></div>
       <button class="rij" id="leven-knop"><span class="ico">🔬</span><span class="rt"><b>Klein leven</b><small>Schimmels, insecten en waterleven onder de microscoop</small></span></button>
-      <div id="dieren" class="kaart">
-  <h2>🦋 Wie zagen we?</h2>
-  <div id="dieren-status">Waarnemingen laden…</div>
-  <div id="dieren-chips"></div>
-  <div id="hooglanders">🐂 <b>Schotse hooglanders</b> grazen in het Schinkelbos. Ze houden gras en riet kort, zo blijft er ruimte voor bloemen en insecten. <button class="zoek-dier" data-dier="hooglander">📍 Ga naar de hooglanders</button></div>
-  <details id="soorten"><summary>🐾 Soorten uit de omgeving</summary><div id="soorten-lijst">Laden…</div></details>
-  <div id="dieren-bron">Alleen waarnemingen binnen het Amsterdamse Bos, van de afgelopen 30 dagen, door bezoekers via <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a>.</div>
-</div>
     </div>
     <div class="pane" id="pane-tijd"></div>
   </div>
@@ -244,7 +236,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="bomen-data.js"></script>
-<script src="soorten-data.js"></script>
 <script src="supabase-config.js"></script>
 <script src="teksten.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
@@ -632,11 +623,8 @@ async function toonSoorten() {
 }
 
 map.on('load', async () => {
-  toonSoorten();
   try { bosPlaats = await zoekBos(); tekenGrens(); } catch (e) { console.warn(e); }
-  if (window.grensKlaar) window.grensKlaar();          // de wereld kan nu bouwen; de waarnemingen komen daarna
-  try { const lijst = await haalWaarnemingen(); toonWaarnemingen(lijst); }
-  catch (e) { document.getElementById('dieren-status').textContent = 'De waarnemingen konden nu niet geladen worden. Probeer het later nog eens.'; console.warn(e); }
+  if (window.grensKlaar) window.grensKlaar();          // de wereld kan nu bouwen
 });
 
 /* ---------- bosgebieden: 3D-bomen overal waar bos is ---------- */
