@@ -393,6 +393,7 @@
       map.getLayer('gloed') ? 'gloed' : undefined);
   }
   function verzamelGebouwen() {
+    if (gebouwenUitData) { if (map.getSource('ring-gebouwen') && !verzamelGebouwen.klaar) { verzamelGebouwen.klaar = true; koppelPlekken(); } return; }
     if (!masker.buffer || !vecBron || !map.getSource('ring-gebouwen') || map.getZoom() < 13.5) return;
     let nieuw = false;
     for (const f of map.querySourceFeatures(vecBron, { sourceLayer: 'building' })) {
@@ -406,10 +407,10 @@
       const sleutel = (f.id == null ? '' : f.id) + '|' + ring[0][0].toFixed(6) + ',' + ring[0][1].toFixed(6);
       if (gebouwen.has(sleutel)) continue;
       const hh = Number(f.properties.render_height) || 7 + (hash(sleutel) % 6), b = Number(f.properties.render_min_height) || 0;
-      gebouwen.set(sleutel, { type: 'Feature', properties: { h: hh, b, kleur: GEBOUW_KLEUREN[hash(sleutel) % GEBOUW_KLEUREN.length] }, geometry: g });
+      gebouwen.set(sleutel, { type: 'Feature', properties: { h: hh, b, kleur: GEBOUW_KLEUREN[hash(sleutel) % GEBOUW_KLEUREN.length], t: { name: f.properties.name } }, geometry: g });
       nieuw = true;
     }
-    if (nieuw) { map.getSource('ring-gebouwen').setData({ type: 'FeatureCollection', features: [...gebouwen.values()] }); zetHuizen(); }
+    if (nieuw) { map.getSource('ring-gebouwen').setData({ type: 'FeatureCollection', features: [...gebouwen.values()].filter(f => !f.properties.nep) }); koppelPlekken(); zetHuizen(); }
   }
 
   /* ---------- bijsnijden op het bos en kaartlagen ---------- */
@@ -469,6 +470,11 @@
     }
     for (const z of [-1, 1]) map.addLayer({ id: 'brug-leuning-' + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'brug'], true], minzoom: 13, maxzoom: 15, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#e8e2d2', 'line-width': breed(0.25, 10), 'line-offset': breed(0.9 * z, 38 * z) } }, voor);
     map.addLayer({ id: 'pad-midden', type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], 'fiets'], minzoom: 15.5, paint: { 'line-color': '#fff6e8', 'line-opacity': 0.5, 'line-dasharray': [3, 3], 'line-width': breed(0.1, 3.5) } }, voor);
+    // geen weg of pad óp het water onder een brug (de 3D-brug ligt erboven); van verre blijft het pad wel doorlopen
+    const padLagen = map.getStyle().layers.filter(l => l.source === 'wereld-paden' && !/^brug-leuning/.test(l.id));
+    for (const l of padLagen) map.setFilter(l.id, l.filter ? ['all', l.filter, ['!=', ['get', 'brug'], true]] : ['!=', ['get', 'brug'], true]);
+    map.addLayer({ id: 'brug-pad', type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'brug'], true], minzoom: 13, maxzoom: 15, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#d9bf88', 'line-width': breed(1.4 * 0.8, 62 * 0.8) } }, 'brug-leuning-a');
+    map.addLayer({ id: 'brug-water', type: 'fill', source: 'brug-water', minzoom: 12, paint: { 'fill-pattern': patroon(KL().water, 'water') } }, padLagen.length ? padLagen[0].id : voor);
   }
 
   function schinkelRingen() {               // de stukken van het Schinkelbos (lijst van ringen-sets)
@@ -501,6 +507,8 @@
     masker.buffer = grensBekend && sets.length ? maakMasker(sets, { lijnBreedteM: BUFFER_M * 2 }) : null;
     masker.hout = maakMasker(w.bos.map(v => v.ringen));
     masker.water = maakMasker(w.water.map(v => v.ringen));
+    brugWater = maakBrugWater(w.paden.filter(pd => pd.brug));
+    if (brugWater.length) masker.water = maakMasker(w.water.map(v => v.ringen).concat(brugWater.map(r => [r])));
     window.grensMasker = masker.grens;          // index.html gebruikt deze voor inBosGrens
 
     // alles buiten het bos afdekken
@@ -535,6 +543,7 @@
       else for (const stuk of zonderWater(l)) padenSoort.push({ l: stuk, soort: pd.soort, brug: false });
     }
     const paden = padenSoort.map(pd => pd.l);
+    zetBron('brug-water', brugWater.map(r => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [r] } })));
     zetBron('wereld-water', water.map(v => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: v.ringen } })));
     zetBron('wereld-waterlijn', waterlijnen.map(l => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } })));
     zetBron('wereld-paden', padenSoort.map(pd => ({ type: 'Feature', properties: { soort: pd.soort, brug: pd.brug }, geometry: { type: 'LineString', coordinates: pd.l } })));
@@ -690,6 +699,7 @@
     const bruggen = padenSoort.filter(pd => pd.brug).map(pd => ({ l: pd.l, soort: pd.soort, m: pd.l.map(p => naarMeters(p[0], p[1])) }))
       .filter(b => { let L = 0; for (let i = 1; i < b.m.length; i++) L += Math.hypot(b.m[i][0] - b.m[i - 1][0], b.m[i][1] - b.m[i - 1][1]); b.L = L; return L >= 2 && L <= 120; });
     wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien, lelies, vossen, slangen, vlinders, bruggen };
+    setTimeout(koppelPlekken, 0);                // plekken aan gebouwen koppelen nu de grens en het water bekend zijn
     vulBankenEnEenden();
     updateWoud();
     gebouwdMetGrens = grensBekend;
@@ -1102,6 +1112,42 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     sc.park.position.set(px, py, hm + 0.05);
   }
 
+  /* ---------- water onder bruggen: in OpenStreetMap stopt het water vaak bij een brug; hier lopen we het door ---------- */
+  let brugWater = [];
+  function omhulsel(pts) {                  // convex omhulsel (monotone chain)
+    pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const kruis = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), onder = [], boven = [];
+    for (const p of pts) { while (onder.length > 1 && kruis(onder[onder.length - 2], onder[onder.length - 1], p) <= 0) onder.pop(); onder.push(p); }
+    for (const p of pts.reverse()) { while (boven.length > 1 && kruis(boven[boven.length - 2], boven[boven.length - 1], p) <= 0) boven.pop(); boven.push(p); }
+    return onder.slice(0, -1).concat(boven.slice(0, -1));
+  }
+  function maakBrugWater(bruggen) {
+    const naarLL = (x, y) => [ORIGIN.lon + x / M_LON, ORIGIN.lat + y / M_LAT], groepen = [];
+    for (const pd of bruggen) {
+      const m = pd.geo.map(p => naarMeters(p[0], p[1])); if (m.length < 2) continue;
+      const a = m[0], b = m[m.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 3 || L > 120) continue;
+      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], g = groepen.find(g => Math.hypot(g.mid[0] - mid[0], g.mid[1] - mid[1]) < 30);
+      const br = { a, b, L, W: BRUG_BREED[pd.soort] || 3.2 };
+      if (g) g.delen.push(br); else groepen.push({ mid, delen: [br] });
+    }
+    const uit = [];
+    for (const g of groepen) {
+      const pts = []; let dx = 0, dy = 0;
+      for (const br of g.delen) {
+        const ux = (br.b[0] - br.a[0]) / br.L, uy = (br.b[1] - br.a[1]) / br.L, nx = -uy, ny = ux, h = br.W / 2 + 1.5;
+        if (ux * dx + uy * dy < 0) { dx -= ux; dy -= uy; } else { dx += ux; dy += uy; }
+        for (const t of [0.14, 0.86]) { const x = br.a[0] + (br.b[0] - br.a[0]) * t, y = br.a[1] + (br.b[1] - br.a[1]) * t; pts.push([x + nx * h, y + ny * h], [x - nx * h, y - ny * h]); }
+      }
+      const l = Math.hypot(dx, dy) || 1, fx = -dy / l, fy = dx / l;            // stroomrichting: haaks op de brug
+      const breedte = Math.max(...pts.map(p => Math.abs((p[0] - g.mid[0]) * fx + (p[1] - g.mid[1]) * fy)));
+      const water = kant => { for (let k = 2; k <= 22; k += 2) { const d = (breedte + k) * kant, [lo, la] = naarLL(g.mid[0] + fx * d, g.mid[1] + fy * d); if (inWater(lo, la)) return true; } return false; };
+      if (!water(1) || !water(-1)) continue;                                   // alleen waar aan beide kanten water is
+      const ring = omhulsel(pts).map(p => naarLL(p[0], p[1])); ring.push(ring[0]);
+      uit.push(ring);
+    }
+    return uit;
+  }
+
   /* ---------- bruggen: op schaal, op de plek uit OpenStreetMap, in de stijl van Piet Kramer ----------
      Hout (voet-, fiets- en ruiterpaden): licht gebogen dek op stalen liggers, witte houten leuningen met rode kapjes
      op de hoofdbalusters en houten landhoofden. Wegen: betonnen plaatbrug met bakstenen borstwering, natuurstenen
@@ -1199,43 +1245,152 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const vorm = new THREE.Shape(pts.map(p => new THREE.Vector2(cx + (p[0] - cx) * schaal, cy + (p[1] - cy) * schaal)));
     const g = new THREE.ExtrudeGeometry(vorm, { depth: h, bevelEnabled: false }); g.translate(0, 0, z0); delen.push({ geo: g, kleur });
   }
+  /* soort gebouw: uit OpenStreetMap-labels en de plek die erbij hoort (zie data/plekken.json) */
+  function soortGebouw(t, plek, inBos) {
+    const b = t.building || '', naam = (t.name || (plek && plek.naam) || '').toLowerCase(), sub = (plek && plek.sub || '').toLowerCase(), ico = plek && plek.ico || '';
+    if (/^(stable|riding_hall)$/.test(b) || /manege|paard/.test(sub + naam) || t.leisure === 'horse_riding') return 'manege';
+    if (b === 'boathouse' || /roei|kano|jachthaven|boten|sup/.test(sub + ' ' + naam) || /^(rowing|canoe)/.test(t.sport || '') || /[🚣🛶⛵]/u.test(ico)) return 'botenhuis';
+    if (/^(farm|barn|farm_auxiliary|cowshed|sty)$/.test(b) || /boerderij|hoeve/.test(naam)) return 'boerderij';
+    if ((plek && plek.groep === 'Eten en drinken') || /^(cafe|restaurant|bar|pub|ice_cream|fast_food)$/.test(t.amenity || '')) return 'horeca';
+    if ((plek && plek.groep === 'Sport') || /^(sports_hall|sports_centre|pavilion|grandstand|clubhouse)$/.test(b) || t.leisure === 'sports_centre' || t.club === 'sport') return 'sport';
+    return inBos ? 'bos' : 'stad';
+  }
+  const STIJL = {      // wand, glas/raam, dakvorm ('zadel' of 'plat'), dakkleur, dakhelling (graden)
+    bos:       { wand: HOUT, glas: 0x6f8f99, dak: null, helling: 38 },
+    horeca:    { wand: [0x8b6a4a, 0x7d5d40], glas: 0xf2d9a0, dak: null, helling: 32 },
+    sport:     { wand: [0xece6da, 0xe2dccd], glas: 0x3d4a52, dak: 'plat', helling: 0 },
+    manege:    { wand: [0x7a3b2a, 0x6b3426], glas: 0xe9e4d8, dak: 'zadel', helling: 30, dakKleur: [0x3d3f42] },
+    botenhuis: { wand: [0x2f5d4a, 0x35624f], glas: 0xe9e4d8, dak: 'zadel', helling: 34, dakKleur: [0x4a4641] },
+    boerderij: { wand: [0x8e4b36, 0x7f4532], glas: 0xe9e4d8, dak: 'zadel', helling: 45, dakKleur: RIET }
+  };
+  function parasol(THREE, x, y, z, kleur, delen) {
+    const paal = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 5); paal.rotateX(Math.PI / 2); paal.translate(x, y, z + 1.15); delen.push({ geo: paal, kleur: 0x9a9a96 });
+    const doek = new THREE.ConeGeometry(1.4, 0.55, 8); doek.rotateX(Math.PI / 2); doek.translate(x, y, z + 2.35); delen.push({ geo: doek, kleur });
+    const tafel = new THREE.CylinderGeometry(0.45, 0.45, 0.06, 8); tafel.rotateX(Math.PI / 2); tafel.translate(x, y, z + 0.75); delen.push({ geo: tafel, kleur: 0xe9e4d8 });
+  }
   function bouwHuis(THREE, f, delen) {
     const g = f.geometry, ring = g.type === 'Polygon' ? g.coordinates[0] : g.coordinates[0][0];
     if (!ring || ring.length < 4) return;
     let sx = 0, sy = 0; for (const p of ring) { sx += p[0]; sy += p[1]; }
-    const lon = sx / ring.length, lat = sy / ring.length, inBos = binnenBos(lon, lat), zaad = hash(lon.toFixed(6) + lat.toFixed(6));
+    const lon = sx / ring.length, lat = sy / ring.length, pr = f.properties, inBos = pr.inBos != null ? pr.inBos : binnenBos(lon, lat), zaad = hash(lon.toFixed(6) + lat.toFixed(6));
     let z0 = 1e9; for (const p of ring) z0 = Math.min(z0, hoogte(p[0], p[1])); z0 = Math.min(z0, hoogte(lon, lat)) - 0.2;
-    const pts = ring.map(p => naarMeters(p[0], p[1])), H = Math.max(3, f.properties.h - (f.properties.b || 0));
+    const pts = ring.map(p => naarMeters(p[0], p[1])), H = Math.max(3, pr.h - (pr.b || 0));
     const opp = Math.abs(pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
     const kies = (lijst, k) => lijst[Math.floor(rnd(zaad, k) * lijst.length)];
-    if (inBos) {
-      const r = rechthoek(pts), zadel = r && opp < 900 && opp / (4 * r.a * r.b) > 0.78;
-      const muur = zadel ? Math.min(H, 3.4) : Math.min(H, 4.2), wand = kies(HOUT, 1);
-      vormLaag(THREE, pts, z0, muur + 0.2, 1, wand, delen);
-      vormLaag(THREE, pts, z0 + 0.2 + muur * 0.32, Math.min(1.1, muur * 0.35), 1 + 0.12 / Math.sqrt(opp), 0x6f8f99, delen);       // glasstrook
-      if (zadel) {
-        const B = r.b + 0.5, A = r.a + 0.5, rh = B * Math.tan(38 * Math.PI / 180);
-        const vorm = new THREE.Shape([new THREE.Vector2(-B, 0), new THREE.Vector2(B, 0), new THREE.Vector2(0, rh)]);
-        const dak = new THREE.ExtrudeGeometry(vorm, { depth: 2 * A, bevelEnabled: false });
-        dak.translate(0, 0, -A); dak.rotateX(Math.PI / 2); dak.rotateZ(r.th - Math.PI / 2); dak.translate(r.cx, r.cy, z0 + 0.2 + muur);
-        delen.push({ geo: dak, kleur: rnd(zaad, 2) < 0.6 ? kies(RIET, 3) : kies(PANNEN, 4) });
-      } else {
-        vormLaag(THREE, pts, z0 + 0.2 + muur, 0.22, 1 + 1.0 / Math.sqrt(opp), 0xe9e4d8, delen);                                  // witte daklijst (rand)
-        vormLaag(THREE, pts, z0 + 0.2 + muur + 0.05, 0.3, 1 + 0.85 / Math.sqrt(opp), 0x45413c, delen);                           // plat dak met overstek
-      }
-    } else {
-      const muur = kies(BAKSTENEN, 1);
-      vormLaag(THREE, pts, z0, H + 0.2, 1, muur, delen);
+    const soort = soortGebouw(pr.t || {}, pr.plek, inBos);
+    if ((pr.t || {}).building === 'roof') {     // open overkapping: palen met een dak
+      const r = rechthoek(pts); if (!r) return;
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = r.cx + Math.cos(r.th) * u * (r.a - 0.3) - Math.sin(r.th) * v * (r.b - 0.3), y = r.cy + Math.sin(r.th) * u * (r.a - 0.3) + Math.cos(r.th) * v * (r.b - 0.3); paal(THREE, x, y, z0, 0.25, 3, 0x5b4636, delen); }
+      vormLaag(THREE, pts, z0 + 3, 0.3, 1.05, 0x45413c, delen); return;
+    }
+    if (soort === 'stad') {
+      vormLaag(THREE, pts, z0, H + 0.2, 1, kies(BAKSTENEN, 1), delen);
       for (let v = 1; v * 3 < H - 0.5 && v < 12; v++) vormLaag(THREE, pts, z0 + 0.2 + v * 3 - 1.9, 1.2, 1 + 0.1 / Math.sqrt(opp), 0xe7ecee, delen);   // raamstrook per verdieping
       vormLaag(THREE, pts, z0 + 0.2 + H, 0.3, 1 + 0.3 / Math.sqrt(opp), 0xb9b5ad, delen);                                         // plat dak
+      return;
     }
+    const st = STIJL[soort], r = rechthoek(pts), rechthoekig = r && opp / (4 * r.a * r.b) > 0.75;
+    const zadel = rechthoekig && (st.dak === 'zadel' ? opp < 2500 : st.dak === 'plat' ? false : opp < 900);
+    const muur = zadel ? Math.min(H, soort === 'manege' || soort === 'boerderij' ? 4.2 : 3.4) : Math.min(H, soort === 'sport' ? 6 : 4.2), wand = kies(st.wand, 1);
+    vormLaag(THREE, pts, z0, muur + 0.2, 1, wand, delen);
+    vormLaag(THREE, pts, z0 + 0.2 + muur * 0.32, Math.min(1.1, muur * 0.35), 1 + 0.12 / Math.sqrt(opp), st.glas, delen);       // glas- of raamstrook
+    if (soort === 'botenhuis' || soort === 'manege') vormLaag(THREE, pts, z0, Math.min(2.4, muur * 0.6), 1 + 0.06 / Math.sqrt(opp), soort === 'botenhuis' ? 0xe9e4d8 : 0x5b2e22, delen);   // grote deuren / plint
+    if (zadel) {
+      const B = r.b + 0.5, A = r.a + 0.5, rh = B * Math.tan(st.helling * Math.PI / 180);
+      const vorm = new THREE.Shape([new THREE.Vector2(-B, 0), new THREE.Vector2(B, 0), new THREE.Vector2(0, rh)]);
+      const dak = new THREE.ExtrudeGeometry(vorm, { depth: 2 * A, bevelEnabled: false });
+      dak.translate(0, 0, -A); dak.rotateX(Math.PI / 2); dak.rotateZ(r.th - Math.PI / 2); dak.translate(r.cx, r.cy, z0 + 0.2 + muur);
+      delen.push({ geo: dak, kleur: st.dakKleur ? kies(st.dakKleur, 3) : rnd(zaad, 2) < 0.6 ? kies(RIET, 3) : kies(PANNEN, 4) });
+    } else {
+      vormLaag(THREE, pts, z0 + 0.2 + muur, 0.22, 1 + 1.0 / Math.sqrt(opp), 0xe9e4d8, delen);                                  // witte daklijst (rand)
+      vormLaag(THREE, pts, z0 + 0.2 + muur + 0.05, 0.3, 1 + 0.85 / Math.sqrt(opp), 0x45413c, delen);                           // plat dak met overstek
+    }
+    if (r && soort === 'horeca') {             // terras met parasols aan de zonkant (zuid)
+      const ver = Math.abs(Math.sin(r.th)) > 0.7 ? r.a : r.b, kleuren = [0xffffff, 0x3f8f5a, 0xd9534f, 0xf2c230];
+      for (let k = -1; k <= 1; k++) { const x = r.cx + k * Math.min(4, r.a * 0.6), y = r.cy - ver - 3.2; if (!inWater(ORIGIN.lon + x / M_LON, ORIGIN.lat + y / M_LAT)) parasol(THREE, x, y, hoogte(ORIGIN.lon + x / M_LON, ORIGIN.lat + y / M_LAT), kies(kleuren, 20 + k), delen); }
+    }
+    if (r && soort === 'sport') {              // vlaggenmast met clubvlag
+      const x = r.cx + Math.cos(r.th) * (r.a + 2), y = r.cy + Math.sin(r.th) * (r.a + 2), zz = hoogte(ORIGIN.lon + x / M_LON, ORIGIN.lat + y / M_LAT);
+      const mast = new THREE.CylinderGeometry(0.06, 0.08, 7, 6); mast.rotateX(Math.PI / 2); mast.translate(x, y, zz + 3.5); delen.push({ geo: mast, kleur: 0xf2f2f2 });
+      const vlag = new THREE.BoxGeometry(1.6, 0.04, 1.0); vlag.translate(x + 0.85, y, zz + 6.3); delen.push({ geo: vlag, kleur: kies([0xd9534f, 0x2e6fd8, 0xf2c230, 0x3f8f5a, 0x8e44ad], 30) });
+    }
+  }
+
+  /* ---------- gebouwen uit data/gebouwen.json (alle gebouwen in en rond het Bos, wekelijks bijgewerkt) ---------- */
+  let gebouwenUitData = false, plekData = [], brugNamen = [];
+  const hoogteVan = (t, inBos) => { const h = parseFloat(t.height); if (h > 1 && h < 200) return h; const v = parseFloat(t['building:levels']); if (v > 0) return v * 3 + 1; return inBos ? 4 : 9; };
+  fetch('data/gebouwen.json').then(r => r.ok ? r.json() : null).then(d => {
+    if (!d || !d.length) return;
+    gebouwenUitData = true; gebouwen.clear();
+    d.forEach((g, i) => {
+      const c = g.r.reduce((a, p) => [a[0] + p[0] / g.r.length, a[1] + p[1] / g.r.length], [0, 0]);
+      if (Math.hypot((c[0] - BOSWINKEL.lon) * M_LON, (c[1] - BOSWINKEL.lat) * M_LAT) < 80) return;       // eigen Boswinkel-model
+      gebouwen.set('d' + i, { type: 'Feature', properties: { h: hoogteVan(g.t, g.b), b: 0, kleur: GEBOUW_KLEUREN[hash('d' + i) % GEBOUW_KLEUREN.length], t: g.t, inBos: g.b }, geometry: { type: 'Polygon', coordinates: [g.r] } });
+    });
+    koppelPlekken();
+  }).catch(e => console.warn('data/gebouwen.json niet bruikbaar, dan uit de kaarttegels:', e));
+  Promise.all(['data/eigen-plekken.json', 'data/plekken.json', 'data/bruggen.json'].map(u => fetch(u).then(r => r.ok ? r.json() : []).catch(() => [])))
+    .then(([eigen, osm, br]) => { plekData = eigen.map(p => Object.assign({ groep: 'Plekken' }, p)).concat(osm); brugNamen = br; koppelPlekken(); });
+
+  function inRing(x, y, ring) { let ok = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ok = !ok; } return ok; }
+  function koppelPlekken() {               // elke plek aan het gebouw waar hij in (of vlakbij) staat; geen gebouw = een klein paviljoen erbij
+    if (!plekData.length) return;
+    for (const [k, f] of gebouwen) if (k.startsWith('nep')) gebouwen.delete(k);
+    const lijst = [...gebouwen.values()].map(f => { const r = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0], c = r.reduce((a, p) => [a[0] + p[0] / r.length, a[1] + p[1] / r.length], [0, 0]); f.properties.plek = null; return { f, r, c }; });
+    for (const p of plekData) {
+      let best = lijst.find(g => inRing(p.lon, p.lat, g.r)), afstand = 0;
+      if (!best) for (const g of lijst) { const d = Math.hypot((g.c[0] - p.lon) * M_LON, (g.c[1] - p.lat) * M_LAT); if (d < 25 && (!best || d < afstand)) { best = g; afstand = d; } }
+      if (best) { if (!best.f.properties.plek || best.f.properties.plek.groep === 'Gebouwen') best.f.properties.plek = p; continue; }
+      if (!/^(Eten en drinken|Ondernemers|Sport)$/.test(p.groep) || !masker.grens || !binnenBos(p.lon, p.lat) || inWater(p.lon, p.lat)) continue;
+      if (/^Sport: (hockey|voetbal|tennis|cricket|hardlopen|padel)$/.test(p.sub || '') || /jachthaven/i.test(p.sub || '')) continue;    // velden en havens: geen huisje
+      const dl = 4.5 / M_LON, db = 3 / M_LAT, ring = [[p.lon - dl, p.lat - db], [p.lon + dl, p.lat - db], [p.lon + dl, p.lat + db], [p.lon - dl, p.lat + db], [p.lon - dl, p.lat - db]];
+      gebouwen.set('nep' + p.naam, { type: 'Feature', properties: { h: 4, b: 0, kleur: '#8b6a4a', t: {}, inBos: true, plek: p, nep: true }, geometry: { type: 'Polygon', coordinates: [ring] } });
+    }
+    if (map.getSource('ring-gebouwen')) map.getSource('ring-gebouwen').setData({ type: 'FeatureCollection', features: [...gebouwen.values()].filter(f => !f.properties.nep) });
+    if (sc) sc.huisSleutel = null;
+    zetHuizen(); zetKlik();
+  }
+
+  /* ---------- aantikken: bruggen, gebouwen en plekken laten zien wat ze zijn ---------- */
+  function zetKlik() {
+    if (!map.getSource('wereld-paden')) return;            // de wereld is nog niet gebouwd
+    const f = [];
+    for (const g of gebouwen.values()) {
+      const p = g.properties.plek, naam = p ? p.naam : g.properties.t && g.properties.t.name;
+      if (naam) f.push({ type: 'Feature', properties: { naam, ico: p ? p.ico : '🏠', sub: p ? p.sub : 'Gebouw', web: p && p.web || '' }, geometry: g.geometry });
+    }
+    for (const p of plekData) f.push({ type: 'Feature', properties: { naam: p.naam, ico: p.ico || '📍', sub: p.sub || '', web: p.web || '' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
+    for (const br of wereld.bruggen || []) {
+      const m = br.l[Math.floor(br.l.length / 2)];
+      let naam = 'Brug', best = 60, info = null;
+      for (const b of brugNamen) { const d = Math.hypot((b.lon - m[0]) * M_LON, (b.lat - m[1]) * M_LAT); if (d < best) { best = d; info = b; } }
+      if (info) naam = info.naam;
+      f.push({ type: 'Feature', properties: { naam, ico: '🌉', sub: (info ? info.soort.join(' + ') + ' · ' : '') + '± ' + Math.round(br.L) + ' m lang', web: '' }, geometry: { type: 'LineString', coordinates: br.l } });
+    }
+    zetBron('klik', f);
+    if (map.getLayer('klik-vlak')) return;
+    map.addLayer({ id: 'klik-vlak', type: 'fill', source: 'klik', filter: ['==', ['geometry-type'], 'Polygon'], minzoom: 14.5, paint: { 'fill-color': '#000', 'fill-opacity': 0 } });
+    map.addLayer({ id: 'klik-lijn', type: 'line', source: 'klik', filter: ['==', ['geometry-type'], 'LineString'], minzoom: 14.5, paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 15, 8, 20, 70] } });
+    map.addLayer({ id: 'klik-punt', type: 'circle', source: 'klik', filter: ['==', ['geometry-type'], 'Point'], minzoom: 14.5, paint: { 'circle-color': '#000', 'circle-opacity': 0, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 10, 20, 30] } });
+    let popup = null;
+    map.on('click', e => {
+      if (Date.now() - (window.BosIkGezet || 0) < 400) return;            // die tik zette net je eigen plek
+      const hit = map.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ['klik-punt', 'klik-lijn', 'klik-vlak'] })[0];
+      if (!hit) return;
+      const p = hit.properties;
+      if (popup) popup.remove();
+      popup = new maplibregl.Popup({ offset: 10, maxWidth: '260px' }).setLngLat(e.lngLat)
+        .setHTML('<b>' + esc(p.ico) + ' ' + esc(p.naam) + '</b>' + (p.sub ? '<br>' + esc(p.sub) : '') + (/^https?:\/\//.test(p.web || '') ? '<br><a href="' + esc(p.web) + '" target="_blank" rel="noopener">Website</a>' : '')).addTo(map);
+      if (window.BosApp && BosApp.log) BosApp.log('aangetikt', p.naam);
+    });
+    for (const id of ['klik-punt', 'klik-lijn', 'klik-vlak']) { map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; }); map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; }); }
   }
   let huizenTimer;
   function zetHuizen() {
     if (!sc) return;
     clearTimeout(huizenTimer);
     huizenTimer = setTimeout(() => {
-      const lijst = [...gebouwen.values()], sleutel = lijst.length + '|' + lijst.slice(0, 40).reduce((a, f) => { const r = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0]; return a + Math.round(hoogte(r[0][0], r[0][1]) * 10); }, 0);
+      const lijst = [...gebouwen.values()], sleutel = lijst.length + '|' + plekData.length + '|' + lijst.slice(0, 40).reduce((a, f) => { const r = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0]; return a + Math.round(hoogte(r[0][0], r[0][1]) * 10); }, 0);
       if (sc.huisSleutel === sleutel) return;
       sc.huisSleutel = sleutel;
       const THREE = sc.THREE, delen = [];

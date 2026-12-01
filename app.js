@@ -35,6 +35,9 @@
   function uitloggen() { sessie = null; bewaar('bos-sessie', null); sessionStorage.removeItem('bos-start'); location.reload(); }
   if (sessie && sessie.tot < Date.now()) { sessie = null; bewaar('bos-sessie', null); }
 
+  // ingesloten op een andere site (Drupal-iframe) of met ?embed=1: meteen de kaart, zonder startscherm en inlogknop
+  const INSLUITEN = /[?&]embed(=1|=true)?(&|$)/.test(location.search) || (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+
   /* ---------- startscherm ---------- */
   function bouwStart() {
     const s = maak('div', { id: 'start' });
@@ -86,7 +89,10 @@
     const fb = maak('button', { className: 'rond', id: 'fb-knop', title: 'Feedback geven' }, '💬'); fb.setAttribute('aria-label', 'Feedback geven');
     const th = maak('button', { className: 'rond thema-knop', title: 'Donkere modus' }, '🌙');
     const rol = maak('button', { className: 'rond', id: 'rol-knop', title: 'Account' }, '👤');
-    x.append(fb, th, rol); document.body.appendChild(x);
+    const ik = maak('button', { className: 'rond', id: 'ik-knop', title: 'Waar ben ik?' }, '📍'); ik.setAttribute('aria-label', 'Waar ben ik? Toon mijn locatie');
+    ik.addEventListener('click', () => window.BosIk && BosIk.gps());
+    x.append(ik, fb, th, rol); document.body.appendChild(x);
+    if (INSLUITEN) rol.style.display = 'none';            // ingesloten (bijv. in Drupal): geen inlogknop
     const chip = maak('button', { id: 'editor-chip' }); chip.addEventListener('click', () => window.BosEditor && BosEditor.open()); document.body.appendChild(chip);
     th.addEventListener('click', () => zetDonker(!document.body.classList.contains('donker'), true));
     rol.addEventListener('click', () => { if (sessie && sessie.editor) uitloggen(); else { sessionStorage.removeItem('bos-start'); $('start').classList.remove('weg'); $('start-editor').click(); } });
@@ -185,7 +191,8 @@
   /* ---------- opstarten ---------- */
   function start() {
     bouwStart(); bouwExtra();
-    if (sessionStorage.getItem('bos-start') || (sessie && sessie.editor)) { $('start').classList.add('weg'); }
+    if (INSLUITEN) document.body.classList.add('ingesloten');
+    if (INSLUITEN || sessionStorage.getItem('bos-start') || (sessie && sessie.editor)) { $('start').classList.add('weg'); }
     zetRol();
   }
   window.BosApp = { omgeving, zetDonker, sessie: () => sessie, koppen, url: URL_, uitloggen, ingesteld: INGESTELD };
