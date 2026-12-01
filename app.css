@@ -47,7 +47,7 @@ body.donker #start { background:linear-gradient(160deg,#16301f,#0f2216 60%,#0b1a
 body.donker #start-kaart, body.donker #fb-kaart { background:#18241b; color:#e6f0e3; }
 body.donker .veld input, body.donker .veld textarea { background:#101812; color:#e6f0e3; border-color:#3a4b3d; }
 body.donker #fb-aangewezen { background:#2a3a2d; }
-@media (max-width:600px) { #extra { bottom:150px; } #extra .rond { width:44px; height:44px; } }
+@media (max-width:600px) { #extra { bottom:150px; } #extra .rond { width:44px; height:44px; } body.blad-open #extra { display:none; } }
 
 /* editor-pagina */
 #editor { position:fixed; inset:0; z-index:80; display:none; flex-direction:column; background:#f4f8f1; color:#1b3a1f; }

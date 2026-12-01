@@ -77,6 +77,7 @@
     .pane { display:none; } .pane.aan { display:block; }
     .rij { display:flex; align-items:center; gap:12px; width:100%; border:0; background:var(--licht); border-radius:14px; padding:10px 12px; margin:6px 0; font:inherit; color:var(--inkt); text-align:left; cursor:pointer; min-height:52px; }
     .rij.actief { background:var(--geel); }
+    .rij[hidden] { display:none; }
     #plek-zoek-blok { position:relative; margin:4px 0 10px; }
     .zoek-kop { display:block; font-weight:700; font-size:14px; margin:0 0 6px; }
     .zoek-veld { display:flex; align-items:center; background:var(--licht); border-radius:14px; border:2px solid transparent; }
@@ -147,6 +148,7 @@
     #tip { position:absolute; top:62px; left:50%; transform:translateX(-50%); padding:8px 14px; font-size:13px; transition:opacity .6s; pointer-events:none; text-align:center; max-width:80vw; }
     #tip.weg { opacity:0; }
     #map.kijken, #map.kijken .maplibregl-canvas { cursor:grab; }
+    #map.kijken .maplibregl-canvas-container, #map.kijken .maplibregl-canvas { touch-action:none !important; }   /* anders pakt de telefoon het vegen over en hapert het draaien */
     #map.kijken.slepen, #map.kijken.slepen .maplibregl-canvas { cursor:grabbing; }
     /* maquette-effect: scherp in het midden, zacht aan de randen als de kaart gekanteld is */
     .tilt { position:absolute; left:0; right:0; pointer-events:none; opacity:0; transition:opacity .5s;
@@ -213,7 +215,7 @@
       <div id="plek-zoek-blok">
         <label for="plek-zoek" class="zoek-kop">📍 Ga naar een plek, bedrijf of brug</label>
         <div class="zoek-veld">
-          <input id="plek-zoek" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="plek-lijst" autocomplete="off" spellcheck="false" placeholder="Typ of kies, bv. Boswinkel, roeien of brug 565">
+          <input id="plek-zoek" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="plek-lijst" autocomplete="off" spellcheck="false" placeholder="Typ of kies een plek">
           <button type="button" id="plek-open" aria-label="Toon alle plekken" tabindex="-1">▾</button>
         </div>
         <ul id="plek-lijst" role="listbox" aria-label="Plekken en bruggen" hidden></ul>
@@ -402,14 +404,14 @@ let actieveTab = null;
 function toonTab(naam) {
   if (actieveTab === naam) return sluitBlad();
   actieveTab = naam;
-  document.getElementById('blad').classList.add('open');
+  document.getElementById('blad').classList.add('open'); document.body.classList.add('blad-open');
   document.getElementById('blad-titel').textContent = TABS[naam];
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('aan', p.id === 'pane-' + naam));
   document.querySelectorAll('#tabbalk button').forEach(b => b.classList.toggle('actief', b.dataset.tab === naam));
   document.getElementById('blad-inhoud').scrollTop = 0;
 }
 function sluitBlad() {
-  actieveTab = null;
+  actieveTab = null; document.body.classList.remove('blad-open');
   document.getElementById('blad').classList.remove('open');
   document.querySelectorAll('#tabbalk button').forEach(b => b.classList.remove('actief'));
 }
@@ -723,20 +725,50 @@ function zetStand(kijken) {
 document.getElementById('stand-kaart').onclick = () => zetStand(false);
 document.getElementById('stand-kijken').onclick = () => zetStand(true);
 
-// één vinger of muis: draai en kantel de camera
+// één vinger of muis: draai en kantel de camera.
+// Soepel: bewegingen worden per beeldje verzameld en in één keer toegepast, en na loslaten draait de camera nog even door.
+const KIJK_GEVOEL = 0.3;                         // graden per pixel slepen
+let kijkDelta = { x:0, y:0 }, kijkFrame = 0, kijkVaart = { x:0, y:0, t:0 }, uitloop = 0;
+function pasKijkToe() {
+  kijkFrame = 0;
+  if (!kijkDelta.x && !kijkDelta.y) return;
+  map.jumpTo({ bearing: map.getBearing() - kijkDelta.x * KIJK_GEVOEL, pitch: Math.max(0, Math.min(85, map.getPitch() - kijkDelta.y * KIJK_GEVOEL)) });
+  kijkDelta.x = kijkDelta.y = 0;
+}
+function stopUitloop() { if (uitloop) { cancelAnimationFrame(uitloop); uitloop = 0; } }
 kaartEl.addEventListener('pointerdown', e => {
-  if (!kijkStand || e.button !== 0 || e.target.closest('.maplibregl-ctrl, .maplibregl-popup, .dier')) return;
-  sleep = { x:e.clientX, y:e.clientY, id:e.pointerId, n:0 };
+  if (!kijkStand || e.button !== 0 || e.target.closest('.maplibregl-ctrl, .maplibregl-popup, .dier, .maplibregl-marker')) return;
+  if (sleep && sleep.id !== e.pointerId) { sleep = null; return; }     // tweede vinger: knijpen om te zoomen, niet draaien
+  stopUitloop(); map.stop();
+  sleep = { x:e.clientX, y:e.clientY, id:e.pointerId };
+  kijkVaart = { x:0, y:0, t:performance.now() };
+  try { kaartEl.setPointerCapture(e.pointerId); } catch (err) {}
   kaartEl.classList.add('slepen');
 });
 window.addEventListener('pointermove', e => {
   if (!sleep || e.pointerId !== sleep.id) return;
   const dx = e.clientX - sleep.x, dy = e.clientY - sleep.y; sleep.x = e.clientX; sleep.y = e.clientY;
-  map.setBearing(map.getBearing() - dx * 0.35);
-  map.setPitch(Math.max(0, Math.min(85, map.getPitch() - dy * 0.35)));
-});
-const klaar = e => { if (sleep && e.pointerId === sleep.id) { sleep = null; kaartEl.classList.remove('slepen'); } };
+  kijkDelta.x += dx; kijkDelta.y += dy;
+  const nu = performance.now(), dt = Math.max(1, nu - kijkVaart.t), f = Math.min(1, dt / 50);     // snelheid (px/ms), licht gemiddeld
+  kijkVaart = { x: kijkVaart.x * (1 - f) + dx / dt * f, y: kijkVaart.y * (1 - f) + dy / dt * f, t: nu };
+  if (!kijkFrame) kijkFrame = requestAnimationFrame(pasKijkToe);
+}, { passive: true });
+const klaar = e => {
+  if (!sleep || e.pointerId !== sleep.id) return;
+  sleep = null; kaartEl.classList.remove('slepen');
+  if (kijkFrame) { cancelAnimationFrame(kijkFrame); pasKijkToe(); }
+  let vx = kijkVaart.x, vy = kijkVaart.y, vorige = performance.now();
+  if (performance.now() - kijkVaart.t > 80 || Math.hypot(vx, vy) < 0.05) return;     // stilgehouden voor het loslaten: geen uitloop
+  const stap = nu => {                         // uitlopen: snelheid neemt geleidelijk af
+    const dt = Math.min(40, nu - vorige); vorige = nu;
+    kijkDelta.x = vx * dt; kijkDelta.y = vy * dt; pasKijkToe();
+    const demp = Math.pow(0.02, dt / 1000); vx *= demp; vy *= demp;
+    uitloop = Math.hypot(vx, vy) > 0.01 ? requestAnimationFrame(stap) : 0;
+  };
+  uitloop = requestAnimationFrame(stap);
+};
 window.addEventListener('pointerup', klaar); window.addEventListener('pointercancel', klaar);
+kaartEl.addEventListener('wheel', stopUitloop, { passive: true });
 
 // naar het Schinkelbos (hoort bij het Amsterdamse Bos)
 document.getElementById('leven-knop').addEventListener('click', () => openMicroscoop('vliegenzwam'));
