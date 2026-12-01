@@ -36,6 +36,7 @@ body.wijzen, body.wijzen * { cursor:crosshair !important; }
 body.donker { --licht:#2a3a2d; --inkt:#e6f0e3; --geel:#9a7414; --groen:#7bc67e; background:#101812; }
 body.donker .kaart, body.donker #tabbalk, body.donker #blad { background:#18241b; }
 body.donker .icoon { background:#2a2f1e; } body.donker .rij, body.donker #blad-sluit { color:#e6f0e3; }
+body.donker #plek-lijst { background:#18241b; color:#e6f0e3; } body.donker #plek-lijst .optie mark { background:#9a7414; color:#fff; }
 body.donker .maplibregl-popup-content { background:#18241b; color:#e6f0e3; } body.donker .maplibregl-popup-tip { border-top-color:#18241b !important; border-bottom-color:#18241b !important; }
 body.donker .maplibregl-ctrl-group { background:#18241b; } body.donker .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter:invert(1); }
 body.donker #map canvas { filter:brightness(.58) contrast(1.05) saturate(.9); }

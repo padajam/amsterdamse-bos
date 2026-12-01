@@ -1,0 +1,5 @@
+[
+  {"naam": "Boswachterij", "ico": "🌲", "sub": "Kantoor van het Amsterdamse Bos (Nieuwe Meerlaan 3)", "zoek": "boswachter boswachterij kantoor beheer het genie", "lon": 4.820043, "lat": 52.311447},
+  {"naam": "Houtwerf", "ico": "🪵", "sub": "Hier komt het gekapte en omgewaaide hout van Amsterdam (meestal gesloten)", "zoek": "houtwerf hout houtveiling zagerij", "lon": 4.812114, "lat": 52.306065},
+  {"naam": "Voedselbos", "ico": "🍎", "sub": "Naast de geitenboerderij (plek bij benadering)", "zoek": "voedselbos fruit eetbaar bos noten", "lon": 4.8262, "lat": 52.3122}
+]

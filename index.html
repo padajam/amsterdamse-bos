@@ -77,6 +77,20 @@
     .pane { display:none; } .pane.aan { display:block; }
     .rij { display:flex; align-items:center; gap:12px; width:100%; border:0; background:var(--licht); border-radius:14px; padding:10px 12px; margin:6px 0; font:inherit; color:var(--inkt); text-align:left; cursor:pointer; min-height:52px; }
     .rij.actief { background:var(--geel); }
+    #plek-zoek-blok { position:relative; margin:4px 0 10px; }
+    .zoek-kop { display:block; font-weight:700; font-size:14px; margin:0 0 6px; }
+    .zoek-veld { display:flex; align-items:center; background:var(--licht); border-radius:14px; border:2px solid transparent; }
+    .zoek-veld:focus-within { border-color:var(--groen); }
+    #plek-zoek { flex:1; min-width:0; border:0; background:transparent; font:inherit; font-size:16px; color:var(--inkt); padding:11px 12px; outline:none; }
+    #plek-open { border:0; background:transparent; font:inherit; font-size:18px; color:var(--inkt); width:44px; height:44px; cursor:pointer; }
+    #plek-lijst { list-style:none; margin:6px 0 0; padding:4px; max-height:min(46vh, 340px); overflow:auto; background:#fff; border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.18); position:relative; z-index:5; }
+    #plek-lijst .groep { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; opacity:.65; padding:8px 10px 4px; }
+    #plek-lijst .optie { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:10px; cursor:pointer; }
+    #plek-lijst .optie .ico { font-size:20px; width:26px; text-align:center; flex:none; }
+    #plek-lijst .optie small { display:block; font-size:12px; opacity:.75; }
+    #plek-lijst .optie.actief, #plek-lijst .optie:hover { background:var(--licht); }
+    #plek-lijst .optie mark { background:#ffe59a; color:inherit; border-radius:3px; padding:0 1px; }
+    #plek-lijst .leeg { padding:10px; font-size:13px; opacity:.75; }
     .rij .ico { font-size:26px; width:34px; text-align:center; } .rij .rt { display:flex; flex-direction:column; } .rij b { font-size:15px; } .rij small { font-size:12px; opacity:.8; }
     #pane-ontdek h3 { margin:6px 2px 4px; font-size:14px; }
     #iconen { display:flex; gap:10px; overflow-x:auto; padding:2px 2px 8px; scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch; }
@@ -196,9 +210,17 @@
     </div>
     <div class="pane" id="pane-plekken">
       <button class="rij" id="wandel"><span class="ico">🥾</span><span class="rt"><b>Wandel in het Bos</b><small>Kijk rond vanaf de grond</small></span></button>
-      <button class="rij" id="boswinkel-knop"><span class="ico">🏠</span><span class="rt"><b>De Boswinkel</b><small>Het bezoekerscentrum bij de hoofdingang</small></span></button>
-      <button class="rij" id="bloesem-knop"><span class="ico">🌸</span><span class="rt"><b>Bloesempark</b><small>400 Japanse kersenbomen</small></span></button>
-      <button class="rij" id="schinkel"><span class="ico">🐂</span><span class="rt"><b>Schinkelbos</b><small>Hier grazen de Schotse Hooglanders</small></span></button>
+      <div id="plek-zoek-blok">
+        <label for="plek-zoek" class="zoek-kop">📍 Ga naar een plek, bedrijf of brug</label>
+        <div class="zoek-veld">
+          <input id="plek-zoek" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="plek-lijst" autocomplete="off" spellcheck="false" placeholder="Typ of kies, bv. Boswinkel, roeien of brug 565">
+          <button type="button" id="plek-open" aria-label="Toon alle plekken" tabindex="-1">▾</button>
+        </div>
+        <ul id="plek-lijst" role="listbox" aria-label="Plekken en bruggen" hidden></ul>
+      </div>
+      <button class="rij" id="boswinkel-knop" hidden><span class="ico">🏠</span><span class="rt"><b>De Boswinkel</b><small>Het bezoekerscentrum bij de hoofdingang</small></span></button>
+      <button class="rij" id="bloesem-knop" hidden><span class="ico">🌸</span><span class="rt"><b>Bloesempark</b><small>400 Japanse kersenbomen</small></span></button>
+      <button class="rij" id="schinkel" hidden><span class="ico">🐂</span><span class="rt"><b>Schinkelbos</b><small>Hier grazen de Schotse Hooglanders</small></span></button>
     </div>
     <div class="pane" id="pane-ontdek">
       <h3>Bosiconen</h3>
@@ -746,6 +768,71 @@ document.getElementById('boswinkel-knop').addEventListener('click', () => {
 document.getElementById('schinkel').addEventListener('click', () => {
   map.flyTo({ center:[4.8082, 52.2996], zoom:16.8, pitch:60, bearing:-20, duration:3500 });
 });
+/* ---------- zoekmenu Plekken: uitklapmenu waarin je ook kunt typen (plekken en alle bruggen) ---------- */
+(() => {
+  const invoer = document.getElementById('plek-zoek'), lijst = document.getElementById('plek-lijst'), open = document.getElementById('plek-open');
+  const SOORT_NL = { wandelpad:'wandelpad', fietspad:'fietspad', ruiterpad:'ruiterpad', weg:'weg' };
+  const plekken = [
+    { groep:'Plekken', ico:'🏠', naam:'De Boswinkel', sub:'Het bezoekerscentrum bij de hoofdingang', zoek:'boswinkel bezoekerscentrum ingang winkel', ga: () => document.getElementById('boswinkel-knop').click() },
+    { groep:'Plekken', ico:'🌸', naam:'Bloesempark', sub:'400 Japanse kersenbomen', zoek:'bloesempark kersen bloesem japans', ga: () => document.getElementById('bloesem-knop').click() },
+    { groep:'Plekken', ico:'🐂', naam:'Schinkelbos', sub:'Hier grazen de Schotse hooglanders', zoek:'schinkelbos hooglanders koeien', ga: () => document.getElementById('schinkel').click() }
+  ];
+  let bruggen = [], overig = [], gevonden = [], actief = -1, brugPopup = null;
+  const GROEPEN = ['Plekken', 'Eten en drinken', 'Ondernemers', 'Sport', 'Bezienswaardig', 'Spelen en natuur', 'Gebouwen', 'Bruggen'];
+  const laad = u => fetch(u).then(r => r.ok ? r.json() : []).catch(() => []);
+  const naarPlek = p => ({ groep: p.groep || 'Plekken', ico: p.ico || '📍', naam: p.naam, sub: p.sub || '', zoek: ((p.zoek || '') + ' ' + (p.sub || '') + ' ' + (p.groep || '')).toLowerCase(),
+    ga: () => {
+      map.flyTo({ center:[p.lon, p.lat], zoom:18.3, pitch:60, bearing: map.getBearing(), duration:3200 });
+      if (brugPopup) brugPopup.remove();
+      map.once('moveend', () => { brugPopup = new maplibregl.Popup({ offset: 12 }).setLngLat([p.lon, p.lat]).setHTML('<b>' + esc(p.ico || '📍') + ' ' + esc(p.naam) + '</b>' + (p.sub ? '<br>' + esc(p.sub) : '') + (p.web && /^https?:\/\//.test(p.web) ? '<br><a href="' + esc(p.web) + '" target="_blank" rel="noopener">Website</a>' : '')).addTo(map); });
+      if (window.BosApp && BosApp.log) BosApp.log('plek', p.naam);
+    } });
+  Promise.all([laad('data/eigen-plekken.json'), laad('data/plekken.json')]).then(([eigen, osm]) => {
+    const namen = new Set(plekken.concat(eigen.map(naarPlek)).map(p => p.naam.toLowerCase()));
+    plekken.push(...eigen.map(naarPlek));
+    overig = osm.filter(p => !namen.has(p.naam.toLowerCase())).map(naarPlek);
+    toon();
+  });
+  fetch('data/bruggen.json').then(r => r.ok ? r.json() : []).then(d => { bruggen = (d || []).map(b => ({
+    groep:'Bruggen', ico:'🌉', naam:b.naam, sub:b.soort.map(x => SOORT_NL[x] || x).join(' + ') + ' · ± ' + b.lengte + ' m', zoek:(b.naam + ' brug ' + b.soort.join(' ')).toLowerCase(), b,
+    ga: () => {
+      map.flyTo({ center:[b.lon, b.lat], zoom: b.lengte > 60 ? 18 : 18.9, pitch:62, bearing: map.getBearing(), duration:3200 });
+      if (brugPopup) brugPopup.remove();
+      map.once('moveend', () => { brugPopup = new maplibregl.Popup({ offset: 12 }).setLngLat([b.lon, b.lat]).setHTML('<b>🌉 ' + esc(b.naam) + '</b><br>' + esc(b.soort.map(x => SOORT_NL[x] || x).join(' + ')) + ' · ± ' + b.lengte + ' m lang').addTo(map); });
+      if (window.BosApp && BosApp.log) BosApp.log('plek', 'brug: ' + b.naam);
+    } })); toon(); }).catch(e => console.warn('bruggenlijst niet geladen', e));
+  const norm = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const licht = (tekst, q) => { if (!q) return esc(tekst); const i = norm(tekst).indexOf(q); return i < 0 ? esc(tekst) : esc(tekst.slice(0, i)) + '<mark>' + esc(tekst.slice(i, i + q.length)) + '</mark>' + esc(tekst.slice(i + q.length)); };
+  function toon() {
+    if (lijst.hidden) return;
+    const q = norm(invoer.value.trim()), woorden = q.split(/\s+/).filter(Boolean);
+    gevonden = plekken.concat(overig, bruggen).sort((a, b) => GROEPEN.indexOf(a.groep) - GROEPEN.indexOf(b.groep)).filter(o => woorden.every(w => norm(o.naam + ' ' + o.zoek).includes(w)));
+    if (q) gevonden.sort((a, b) => (norm(b.naam).startsWith(q) - norm(a.naam).startsWith(q)) || (norm(b.naam).includes(q) - norm(a.naam).includes(q)));
+    actief = gevonden.length ? Math.min(Math.max(actief, 0), gevonden.length - 1) : -1;
+    let html = '', groep = null;
+    gevonden.forEach((o, i) => {
+      if (o.groep !== groep && !q) { groep = o.groep; html += `<li class="groep" role="presentation">${o.groep} (${gevonden.filter(x => x.groep === o.groep).length})</li>`; }
+      html += `<li class="optie${i === actief ? ' actief' : ''}" role="option" id="plek-opt-${i}" data-i="${i}" aria-selected="${i === actief}"><span class="ico">${o.ico}</span><span><b>${licht(o.naam, q)}</b><small>${esc(o.sub)}</small></span></li>`;
+    });
+    lijst.innerHTML = html || `<li class="leeg">Niets gevonden voor "${esc(invoer.value)}". Probeer een nummer (bv. 565) of een naam.</li>`;
+    invoer.setAttribute('aria-activedescendant', actief >= 0 ? 'plek-opt-' + actief : '');
+    const a = lijst.querySelector('.optie.actief'); if (a) a.scrollIntoView({ block: 'nearest' });
+  }
+  const zetOpen = ja => { lijst.hidden = !ja; invoer.setAttribute('aria-expanded', ja); if (ja) toon(); };
+  function kies(o) { if (!o) return; invoer.value = o.naam; zetOpen(false); invoer.blur(); sluitBlad(); o.ga(); }
+  invoer.addEventListener('focus', () => { invoer.select(); zetOpen(true); });
+  invoer.addEventListener('input', () => { actief = 0; zetOpen(true); });
+  invoer.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (lijst.hidden) zetOpen(true); else { actief = Math.min(gevonden.length - 1, actief + 1); toon(); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); actief = Math.max(0, actief - 1); toon(); }
+    else if (e.key === 'Enter') { e.preventDefault(); kies(gevonden[actief]); }
+    else if (e.key === 'Escape') { zetOpen(false); }
+  });
+  open.addEventListener('click', () => { if (lijst.hidden) { invoer.value = ''; zetOpen(true); invoer.focus({ preventScroll: true }); } else zetOpen(false); });
+  lijst.addEventListener('pointerdown', e => e.preventDefault());           // focus in het veld houden tijdens het tikken
+  lijst.addEventListener('click', e => { const li = e.target.closest('.optie'); if (li) kies(gevonden[+li.dataset.i]); });
+  invoer.addEventListener('blur', () => setTimeout(() => zetOpen(false), 120));
+})();
 // wandel in het bos: vlieg naar een plek in het bos en kijk vanaf de grond rond
 document.getElementById('wandel').addEventListener('click', () => {
   let plek = [4.8345, 52.3185];
