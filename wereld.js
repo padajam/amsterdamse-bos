@@ -386,7 +386,7 @@
   function maakGebouwenLaag() {
     if (map.getSource('ring-gebouwen')) return;
     map.addSource('ring-gebouwen', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'ring-gebouwen', type: 'fill-extrusion', source: 'ring-gebouwen', paint: {
+    map.addLayer({ id: 'ring-gebouwen', type: 'fill-extrusion', source: 'ring-gebouwen', maxzoom: 15, paint: {
       'fill-extrusion-color': ['get', 'kleur'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-opacity': 1 } },
       map.getLayer('gloed') ? 'gloed' : undefined);
   }
@@ -407,7 +407,7 @@
       gebouwen.set(sleutel, { type: 'Feature', properties: { h: hh, b, kleur: GEBOUW_KLEUREN[hash(sleutel) % GEBOUW_KLEUREN.length] }, geometry: g });
       nieuw = true;
     }
-    if (nieuw) map.getSource('ring-gebouwen').setData({ type: 'FeatureCollection', features: [...gebouwen.values()] });
+    if (nieuw) { map.getSource('ring-gebouwen').setData({ type: 'FeatureCollection', features: [...gebouwen.values()] }); zetHuizen(); }
   }
 
   /* ---------- bijsnijden op het bos en kaartlagen ---------- */
@@ -462,7 +462,7 @@
       map.addLayer({ id: 'pad-korrel-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[0], 'line-opacity': 0.5, 'line-dasharray': [0.05, 1.4], 'line-width': breed(0.3, 11), 'line-translate': [1, -1] } }, voor);
       map.addLayer({ id: 'pad-glans-' + s, type: 'line', source: 'wereld-paden', filter, minzoom: 16, layout: { 'line-cap': 'round' }, paint: { 'line-color': kl[1], 'line-opacity': 0.55, 'line-dasharray': [0.05, 2.1], 'line-width': breed(0.25, 9), 'line-translate': [-2, 1] } }, voor);
     }
-    for (const z of [-1, 1]) map.addLayer({ id: 'brug-leuning-' + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'brug'], true], minzoom: 16, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#e8e2d2', 'line-width': breed(0.25, 10), 'line-offset': breed(0.9 * z, 38 * z) } }, voor);
+    for (const z of [-1, 1]) map.addLayer({ id: 'brug-leuning-' + (z < 0 ? 'a' : 'b'), type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'brug'], true], minzoom: 13, maxzoom: 15, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#e8e2d2', 'line-width': breed(0.25, 10), 'line-offset': breed(0.9 * z, 38 * z) } }, voor);
     map.addLayer({ id: 'pad-midden', type: 'line', source: 'wereld-paden', filter: ['==', ['get', 'soort'], 'fiets'], minzoom: 15.5, paint: { 'line-color': '#fff6e8', 'line-opacity': 0.5, 'line-dasharray': [3, 3], 'line-width': breed(0.1, 3.5) } }, voor);
   }
 
@@ -682,7 +682,9 @@
     const open = (lon, lat) => !(masker.water && masker.water.get(lon, lat)) && binnenBos(lon, lat);
     [BOSWINKEL, BLOESEMPARK].forEach((c, ci) => { for (const p of vindt(ci ? 6 : 8, 331 + ci, open, c, 70)) { const [x, y] = naarMeters(p.lon, p.lat); vlinders.push({ x0: x, y0: y, lon: p.lon, lat: p.lat, fase: rnd(p.k, 341) * 6.28, tempo: 0.4 + rnd(p.k, 343) * 0.3, straal: 3 + rnd(p.k, 345) * 5 }); } });
     window.bosIconen = { vos: vossen[0], hooglander: koeien[0], ringslang: slangen[0], dagpauwoog: vlinders[0], eend: eenden[0] };
-    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien, lelies, vossen, slangen, vlinders };
+    const bruggen = padenSoort.filter(pd => pd.brug).map(pd => ({ l: pd.l, soort: pd.soort, m: pd.l.map(p => naarMeters(p[0], p[1])) }))
+      .filter(b => { let L = 0; for (let i = 1; i < b.m.length; i++) L += Math.hypot(b.m[i][0] - b.m[i - 1][0], b.m[i][1] - b.m[i - 1][1]); b.L = L; return L >= 2 && L <= 120; });
+    wereld = { paden, rijen, banken, eenden, water, segmenten, mensen, koeien, lelies, vossen, slangen, vlinders, bruggen };
     vulBankenEnEenden();
     updateWoud();
     gebouwdMetGrens = grensBekend;
@@ -860,7 +862,9 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const zwamHoed = maak(samenvoegen(THREE, [bol(THREE, 0.42, 0, 0, 0.45, 0xffffff, 1, 1, 0.55), bol(THREE, 0.07, 0.15, 0.1, 0.72, 0xfdfdfd), bol(THREE, 0.06, -0.12, 0.2, 0.7, 0xf4f4f4)], 0.05), MAX_ZWAM);
     const boswinkel = bouwBoswinkel(THREE); scene.add(boswinkel);
     const park = new THREE.Group(); park.visible = false; scene.add(park);
-    return { THREE, park, vos, slang, vlinderL, vlinderR, vlinderB, hemi, zon, takken, zwamSteel, zwamHoed, boswinkel, scene, mens, rijder, mensDelen, lelie, gras, koe, kroon, stam, schaduw, struik, bloem, eenden, banken, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
+    const bruggen = new THREE.Group(); bruggen.visible = false; scene.add(bruggen);
+    const huizen = new THREE.Group(); huizen.visible = false; scene.add(huizen);
+    return { THREE, park, bruggen, huizen, vos, slang, vlinderL, vlinderR, vlinderB, hemi, zon, takken, zwamSteel, zwamHoed, boswinkel, scene, mens, rijder, mensDelen, lelie, gras, koe, kroon, stam, schaduw, struik, bloem, eenden, banken, dummy: new THREE.Object3D(), kleur: new THREE.Color() };
   }
 
 
@@ -1091,6 +1095,150 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     }
     sc.park.position.set(px, py, hm + 0.05);
   }
+
+  /* ---------- bruggen: op schaal, op de plek uit OpenStreetMap, in de stijl van Piet Kramer ----------
+     Hout (voet-, fiets- en ruiterpaden): licht gebogen dek op stalen liggers, witte houten leuningen met rode kapjes
+     op de hoofdbalusters en houten landhoofden. Wegen: betonnen plaatbrug met bakstenen borstwering, natuurstenen
+     dekplaat en een smeedijzeren leuning. Bron stijl: Wikipedia (bruggen 517, 525, 556, 562) en Street View (brug 565). */
+  const BRUG_BREED = { pad: 3, zand: 3.4, fiets: 4.2, straat: 7, weg: 9.5 };
+  function balk(THREE, a, b, w, h, kleur, delen) {       // balk van punt a naar punt b (x, y, z), breedte w, hoogte h
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], vlak = Math.hypot(dx, dy), L = Math.hypot(vlak, dz);
+    if (L < 0.01) return;
+    const g = new THREE.BoxGeometry(L, w, h);
+    g.rotateY(-Math.atan2(dz, vlak)); g.rotateZ(Math.atan2(dy, dx));          // eerst helling, dan richting: de balk blijft rechtop
+    g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    delen.push({ geo: g, kleur });
+  }
+  function paal(THREE, x, y, z, w, h, kleur, delen) { const g = new THREE.BoxGeometry(w, w, h); g.translate(x, y, z + h / 2); delen.push({ geo: g, kleur }); }
+  function bouwBrug(THREE, br) {
+    const hout = !(br.soort === 'weg' || br.soort === 'straat'), W = BRUG_BREED[br.soort] || 3.2, delen = [];
+    const h0 = hoogte(br.l[0][0], br.l[0][1]), h1 = hoogte(br.l[br.l.length - 1][0], br.l[br.l.length - 1][1]), basis = Math.max(h0, h1);
+    const boog = hout ? Math.max(0.2, Math.min(1.1, br.L * 0.045)) : Math.min(0.5, br.L * 0.02);
+    // punten om de ± 1,6 m langs de lijn, met de boog erin
+    const pts = [], stap = 1.6; let gelopen = 0;
+    for (let i = 0; i < br.m.length - 1; i++) {
+      const a = br.m[i], b = br.m[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / stap));
+      for (let k = (i === 0 ? 0 : 1); k <= n; k++) { const t = k / n, d = gelopen + l * t; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, basis + 0.25 + boog * Math.sin(Math.PI * d / br.L)]); }
+      gelopen += l;
+    }
+    const nrm = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
+    const zij = (i, s, dz) => [pts[i][0] + nrm[i][0] * s, pts[i][1] + nrm[i][1] * s, pts[i][2] + dz];
+    const DEK = { pad: 0x9c7b54, zand: 0xa98a5c, fiets: 0x9a6457, straat: 0xbdb8ad, weg: 0xb3aea4 }[br.soort] || 0x9c7b54;
+    const WIT = 0xf3f0e6, ROOD = 0xb8322a, STAAL = 0x3b4046, TIMBER = 0x5b4636, BAKSTEEN = 0x9c4a33, STEEN = 0xd9d2c3, IJZER = 0x2b2e33;
+    for (let i = 0; i < pts.length - 1; i++) {
+      balk(THREE, pts[i], pts[i + 1], W, hout ? 0.22 : 0.5, DEK, delen);                             // brugdek
+      for (const s of [-1, 1]) {
+        if (hout) {
+          balk(THREE, zij(i, s * (W / 2 - 0.35), -0.3), zij(i + 1, s * (W / 2 - 0.35), -0.3), 0.22, 0.36, STAAL, delen);        // stalen ligger
+          balk(THREE, zij(i, s * W / 2, 1.0), zij(i + 1, s * W / 2, 1.0), 0.13, 0.1, WIT, delen);                               // bovenleuning
+          balk(THREE, zij(i, s * W / 2, 0.55), zij(i + 1, s * W / 2, 0.55), 0.07, 0.09, WIT, delen);                            // tussenregel
+          balk(THREE, zij(i, s * W / 2, 0.16), zij(i + 1, s * W / 2, 0.16), 0.08, 0.12, WIT, delen);                            // regel langs het dek
+        } else {
+          balk(THREE, zij(i, s * (W / 2 - 0.13), 0.4), zij(i + 1, s * (W / 2 - 0.13), 0.4), 0.26, 0.6, BAKSTEEN, delen);        // bakstenen borstwering
+          balk(THREE, zij(i, s * (W / 2 - 0.13), 0.74), zij(i + 1, s * (W / 2 - 0.13), 0.74), 0.36, 0.08, STEEN, delen);         // natuurstenen dekplaat
+          balk(THREE, zij(i, s * (W / 2 - 0.13), 1.12), zij(i + 1, s * (W / 2 - 0.13), 1.12), 0.05, 0.05, IJZER, delen);        // smeedijzeren leuning
+        }
+      }
+    }
+    const om = hout ? 1 : 1;                 // balusters op elk punt (± 1,6 m)
+    for (let i = 0; i < pts.length; i += om) for (const s of [-1, 1]) {
+      const eind = i === 0 || i === pts.length - 1, [x, y, z] = zij(i, s * W / 2, 0);
+      if (hout) {
+        const w = eind ? 0.24 : 0.13, h = eind ? 1.2 : 1.05;
+        paal(THREE, x, y, z - (eind ? 0.3 : 0), w, h + (eind ? 0.3 : 0), WIT, delen);
+        if (eind || i === Math.round((pts.length - 1) / 2)) paal(THREE, x, y, z + h, w + 0.05, 0.1, ROOD, delen);            // rode kapjes op de hoofdbalusters
+      } else if (i % 2 === 0 || eind) { const [xi, yi, zi] = zij(i, s * (W / 2 - 0.13), 0.78); paal(THREE, xi, yi, zi, 0.05, 0.4, IJZER, delen); }
+    }
+    for (const i of [0, pts.length - 1]) {   // landhoofden aan beide kanten
+      const j = i === 0 ? 1 : pts.length - 2, dx = pts[j][0] - pts[i][0], dy = pts[j][1] - pts[i][1], l = Math.hypot(dx, dy) || 1;
+      const a = [pts[i][0] - dx / l * 0.6, pts[i][1] - dy / l * 0.6, pts[i][2] - 0.9], b = [pts[i][0] + dx / l * 0.9, pts[i][1] + dy / l * 0.9, pts[i][2] - 0.9];
+      balk(THREE, a, b, W + 0.7, 1.5, hout ? TIMBER : BAKSTEEN, delen);
+    }
+    return delen;
+  }
+  function zetBruggen() {
+    if (!sc || !wereld.bruggen) return;
+    const lijst = wereld.bruggen, sleutel = lijst.length + '|' + lijst.reduce((a, b) => a + Math.round(hoogte(b.l[0][0], b.l[0][1]) * 10), 0);
+    if (sc.brugSleutel === sleutel) return;
+    sc.brugSleutel = sleutel;
+    const THREE = sc.THREE, mat = sc.brugMat || (sc.brugMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    while (sc.bruggen.children.length) sc.bruggen.children.pop().geometry.dispose();
+    for (const br of lijst) {                // één vorm per brug: wat buiten beeld is, wordt niet getekend
+      const delen = bouwBrug(THREE, br);
+      if (delen.length) { const m = new THREE.Mesh(samenvoegen(THREE, delen, 0.03), mat); m.geometry.computeBoundingSphere(); sc.bruggen.add(m); }
+    }
+    map.triggerRepaint();
+  }
+
+  /* ---------- gebouwen: maquettestijl ----------
+     In het Bos (Street View: De Boshalte, Ridammerhoeve): donker gebeitst hout met een glasstrook; kleine gebouwen een
+     zadeldak van riet of donkere pannen, grote een plat dak met overstek. Rond het Bos: baksteen met witte raamstroken per verdieping. */
+  const HOUT = [0x4e3b2c, 0x5c4532, 0x3f3229, 0x66503b], RIET = [0x6f5b3e, 0x7a6644], PANNEN = [0x3d3f42, 0x4a3b36];
+  const BAKSTENEN = [0xa8573e, 0x9a5240, 0xc07a5a, 0xb86a4c, 0xd7c9b4];
+  function rechthoek(pts) {                 // kleinste omsluitende rechthoek (voor het zadeldak)
+    let best = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const th = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]), c = Math.cos(th), s = Math.sin(th);
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const p of pts) { const u = p[0] * c + p[1] * s, v = -p[0] * s + p[1] * c; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+      const opp = (x1 - x0) * (y1 - y0);
+      if (!best || opp < best.opp) { const um = (x0 + x1) / 2, vm = (y0 + y1) / 2; best = { opp, th, cx: um * c - vm * s, cy: um * s + vm * c, a: (x1 - x0) / 2, b: (y1 - y0) / 2 }; }
+    }
+    if (best && best.b > best.a) { const t = best.a; best.a = best.b; best.b = t; best.th += Math.PI / 2; }
+    return best;
+  }
+  function vormLaag(THREE, pts, z0, h, schaal, kleur, delen) {     // voetafdruk optrekken van z0 tot z0 + h (schaal > 1: iets naar buiten)
+    if (pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts = pts.slice(0, -1);
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    const vorm = new THREE.Shape(pts.map(p => new THREE.Vector2(cx + (p[0] - cx) * schaal, cy + (p[1] - cy) * schaal)));
+    const g = new THREE.ExtrudeGeometry(vorm, { depth: h, bevelEnabled: false }); g.translate(0, 0, z0); delen.push({ geo: g, kleur });
+  }
+  function bouwHuis(THREE, f, delen) {
+    const g = f.geometry, ring = g.type === 'Polygon' ? g.coordinates[0] : g.coordinates[0][0];
+    if (!ring || ring.length < 4) return;
+    let sx = 0, sy = 0; for (const p of ring) { sx += p[0]; sy += p[1]; }
+    const lon = sx / ring.length, lat = sy / ring.length, inBos = binnenBos(lon, lat), zaad = hash(lon.toFixed(6) + lat.toFixed(6));
+    let z0 = 1e9; for (const p of ring) z0 = Math.min(z0, hoogte(p[0], p[1])); z0 = Math.min(z0, hoogte(lon, lat)) - 0.2;
+    const pts = ring.map(p => naarMeters(p[0], p[1])), H = Math.max(3, f.properties.h - (f.properties.b || 0));
+    const opp = Math.abs(pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+    const kies = (lijst, k) => lijst[Math.floor(rnd(zaad, k) * lijst.length)];
+    if (inBos) {
+      const r = rechthoek(pts), zadel = r && opp < 900 && opp / (4 * r.a * r.b) > 0.78;
+      const muur = zadel ? Math.min(H, 3.4) : Math.min(H, 4.2), wand = kies(HOUT, 1);
+      vormLaag(THREE, pts, z0, muur + 0.2, 1, wand, delen);
+      vormLaag(THREE, pts, z0 + 0.2 + muur * 0.32, Math.min(1.1, muur * 0.35), 1 + 0.12 / Math.sqrt(opp), 0x6f8f99, delen);       // glasstrook
+      if (zadel) {
+        const B = r.b + 0.5, A = r.a + 0.5, rh = B * Math.tan(38 * Math.PI / 180);
+        const vorm = new THREE.Shape([new THREE.Vector2(-B, 0), new THREE.Vector2(B, 0), new THREE.Vector2(0, rh)]);
+        const dak = new THREE.ExtrudeGeometry(vorm, { depth: 2 * A, bevelEnabled: false });
+        dak.translate(0, 0, -A); dak.rotateX(Math.PI / 2); dak.rotateZ(r.th - Math.PI / 2); dak.translate(r.cx, r.cy, z0 + 0.2 + muur);
+        delen.push({ geo: dak, kleur: rnd(zaad, 2) < 0.6 ? kies(RIET, 3) : kies(PANNEN, 4) });
+      } else {
+        vormLaag(THREE, pts, z0 + 0.2 + muur, 0.22, 1 + 1.0 / Math.sqrt(opp), 0xe9e4d8, delen);                                  // witte daklijst (rand)
+        vormLaag(THREE, pts, z0 + 0.2 + muur + 0.05, 0.3, 1 + 0.85 / Math.sqrt(opp), 0x45413c, delen);                           // plat dak met overstek
+      }
+    } else {
+      const muur = kies(BAKSTENEN, 1);
+      vormLaag(THREE, pts, z0, H + 0.2, 1, muur, delen);
+      for (let v = 1; v * 3 < H - 0.5 && v < 12; v++) vormLaag(THREE, pts, z0 + 0.2 + v * 3 - 1.9, 1.2, 1 + 0.1 / Math.sqrt(opp), 0xe7ecee, delen);   // raamstrook per verdieping
+      vormLaag(THREE, pts, z0 + 0.2 + H, 0.3, 1 + 0.3 / Math.sqrt(opp), 0xb9b5ad, delen);                                         // plat dak
+    }
+  }
+  let huizenTimer;
+  function zetHuizen() {
+    if (!sc) return;
+    clearTimeout(huizenTimer);
+    huizenTimer = setTimeout(() => {
+      const lijst = [...gebouwen.values()], sleutel = lijst.length + '|' + lijst.slice(0, 40).reduce((a, f) => { const r = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0]; return a + Math.round(hoogte(r[0][0], r[0][1]) * 10); }, 0);
+      if (sc.huisSleutel === sleutel) return;
+      sc.huisSleutel = sleutel;
+      const THREE = sc.THREE, delen = [];
+      for (const f of lijst) { try { bouwHuis(THREE, f, delen); } catch (e) { /* vreemde vorm: overslaan */ } }
+      while (sc.huizen.children.length) { const m = sc.huizen.children.pop(); m.geometry.dispose(); m.material.dispose(); }
+      if (delen.length) sc.huizen.add(new THREE.Mesh(samenvoegen(THREE, delen, 0.04), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+      map.triggerRepaint();
+    }, 120);
+  }
   function updateWoud() {
     if (!sc) return;
     const lijst = [], struiken = [], bloemen = [], gras = [], z = map.getZoom(), S = moment.s, T = window.Tijd;
@@ -1137,7 +1285,7 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     zwHoed.count = zwSteel.count = nz; zwHoed.instanceMatrix.needsUpdate = zwSteel.instanceMatrix.needsUpdate = true; if (zwHoed.instanceColor) zwHoed.instanceColor.needsUpdate = true;
     // Boswinkel op de juiste hoogte
     { const [bx, by] = naarMeters(BOSWINKEL.lon, BOSWINKEL.lat); let hm = -1e9; for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283, r = k % 2 ? 14 : 28; hm = Math.max(hm, hoogte(BOSWINKEL.lon + Math.cos(a) * r / M_LON, BOSWINKEL.lat + Math.sin(a) * r / M_LAT)); } sc.boswinkel.position.set(bx, by, Math.max(hm, hoogte(BOSWINKEL.lon, BOSWINKEL.lat)) + 0.05); sc.boswinkel.rotation.z = BOSWINKEL.draai; }
-    zetPark();
+    zetPark(); zetBruggen(); zetHuizen();
     zetSchaduw();
     for (const m of [kroon, stam]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
     if (kroon.instanceColor) kroon.instanceColor.needsUpdate = true;
@@ -1173,7 +1321,7 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
         camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(l);
         sc.kroon.visible = sc.stam.visible = sc.schaduw.visible = sc.takken.visible = z >= 15.5;
-        sc.boswinkel.visible = z >= 15; sc.park.visible = z >= 15;
+        sc.boswinkel.visible = z >= 15; sc.park.visible = z >= 15; sc.bruggen.visible = sc.huizen.visible = z >= 15;
         sc.zwamHoed.visible = sc.zwamSteel.visible = z >= 17.2;
         sc.struik.visible = sc.bloem.visible = z >= 16.8;
         const details = z >= 17;
