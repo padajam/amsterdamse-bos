@@ -1,0 +1,39 @@
+name: Bos-gegevens klaarzetten
+
+# Haalt bos, water, paden, de grens en de hoogtes op en zet ze in data/,
+# zodat bezoekers niet hoeven te wachten op drukke kaartservers.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'          # elke maandag vroeg in de ochtend
+  push:
+    paths:
+      - 'tools/bak-data.py'
+      - '.github/workflows/bak-data.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bak-data-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy pillow shapely
+      - run: python tools/bak-data.py
+      - name: Opslaan als er iets veranderd is
+        run: |
+          git add data
+          if git diff --cached --quiet; then echo "Niets veranderd"; exit 0; fi
+          git config user.name "bos-gegevens-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Bos-gegevens bijgewerkt"
+          git push

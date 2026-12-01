@@ -78,3 +78,15 @@ Boomdata: OpenStreetMap (ODbL), `bomen.export.geojson` (de zelfde data staat als
 
 ## Kaartstijl "Speelkaart" (optie B)
 Gras met maaistrepen, graspolletjes en bloempjes; bosgrond met bladerbollen; water met golfjes en witte rand; wandel- en zandpaden als kinderkopjes met bruine rand (alles in `wereld.js`, functie `patroon` en `zetKaartKleuren`).
+
+## Sneller laden
+- Bos, water, paden, bankjes, de grens van het Bos en de AHN-hoogtes staan klaar in de map `data/`. De kaart hoeft dus niet meer te wachten op de drukke OpenStreetMap-server (Overpass), die vaak vol zit of niet reageert.
+- `tools/bak-data.py` maakt die bestanden; een GitHub Action (`.github/workflows/bak-data.yml`) draait het elke maandag en zet nieuwe gegevens vanzelf in de repo. Handmatig starten kan via **Actions > Bos-gegevens klaarzetten > Run workflow**.
+- Alleen wat binnen 300 m van het Bos ligt wordt bewaard (± 0,5 MB over het netwerk).
+- Ontbreekt `data/`, dan haalt de kaart alles live op, met een time-out van 25 seconden per server.
+- Lettertypen als woff2 (kleiner).
+- Het paneel "Wie zagen we?" (iNaturalist-waarnemingen, Schotse hooglanders-blokje en soortenlijst) is weggehaald.
+
+## Bruggen en gebouwen in 3D
+- **Bruggen** (vanaf zoom 15) staan op de echte plek en lengte uit OpenStreetMap, in de stijl van Piet Kramer: houten bruggen voor voet-, fiets- en ruiterpaden met een licht gebogen dek op stalen liggers, witte houten leuningen en rode kapjes op de hoofdbalusters; over wegen een betonnen brug met bakstenen borstwering, stenen dekplaat en smeedijzeren leuning (functies `bouwBrug` en `zetBruggen` in `wereld.js`).
+- **Gebouwen** (vanaf zoom 15) in maquettestijl: in het Bos donker gebeitst hout met een glasstrook, kleine gebouwen met een zadeldak van riet of donkere pannen, grote met een plat dak, witte daklijst en overstek (zoals De Boshalte en de Ridammerhoeve op Street View). Rond het Bos: baksteen met witte raamstroken per verdieping (`bouwHuis`). Van verder weg blijven de eenvoudige blokjes.
