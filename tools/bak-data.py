@@ -167,10 +167,160 @@ def bak_ahn():
     bewaar('ahn.json', json.dumps({'minX': minX, 'maxY': maxY, 'b': int(d.shape[1]), 'h': int(d.shape[0]), 'res': (maxX - minX) / d.shape[1], 'gemaakt': time.strftime('%Y-%m-%d')}))
 
 
+def bak_bruggen():
+    """Lijst van bruggen voor het zoekmenu: parallelle bruggen (wandel-, fiets-, ruiterpad) samen als één plek,
+    met het brugnummer of de naam uit OpenStreetMap, anders 'Brug bij' de dichtstbijzijnde naam."""
+    from shapely.geometry import shape, Point, LineString, Polygon
+    kx = math.cos(math.radians(52.31)) * 111320; ky = 111320
+    m = lambda p: (p[0] * kx, p[1] * ky)
+    els = json.load(open(os.path.join(DATA, 'osm.json'), encoding='utf-8'))['elementen']
+    grens = [shape(g) for g in json.load(open(os.path.join(DATA, 'grens.json')))['geometrieen']]
+    grens += [Polygon(el['g']) for el in els if (el.get('tags') or {}).get('name') == 'Schinkelbos' and el.get('g') and len(el['g']) > 3]
+    in_bos = lambda lon, lat: any(g.buffer(0).contains(Point(lon, lat)) for g in grens)
+    SOORT = {'footway': 'wandelpad', 'path': 'wandelpad', 'pedestrian': 'wandelpad', 'track': 'wandelpad', 'cycleway': 'fietspad',
+             'bridleway': 'ruiterpad', 'service': 'weg', 'residential': 'weg', 'tertiary': 'weg', 'unclassified': 'weg', 'living_street': 'weg', 'secondary': 'weg'}
+    namen = []                                    # benoemde plekken in meters, voor 'Brug bij ...'
+    for el in els:
+        t = el.get('tags') or {}
+        if el['type'] != 'way' or not t.get('name') or not el.get('g') or len(el['g']) < 2 or t.get('bridge') not in (None, 'no'): continue
+        if t.get('highway') in ('motorway', 'motorway_link', 'trunk', 'primary', 'primary_link'): continue
+        geo = Polygon([m(p) for p in el['g']]) if t.get('natural') == 'water' and len(el['g']) > 3 else LineString([m(p) for p in el['g']])
+        namen.append((0 if t.get('natural') == 'water' or t.get('waterway') else 1, t['name'], geo))
+    losse = []
+    for el in els:
+        t = el.get('tags') or {}
+        if el['type'] != 'way' or t.get('bridge') in (None, 'no') or t.get('highway') not in SOORT or not el.get('g'): continue
+        g = el['g']; mid = g[len(g) // 2] if len(g) > 2 else [(g[0][0] + g[-1][0]) / 2, (g[0][1] + g[-1][1]) / 2]
+        if not in_bos(*mid): continue
+        lengte = LineString([m(p) for p in g]).length
+        if lengte < 2: continue
+        losse.append({'mid': mid, 'ref': t.get('ref') if (t.get('ref') or '').isdigit() else None,
+                      'naam': t.get('bridge:name') or (t['name'] if 'brug' in (t.get('name') or '').lower() else None),
+                      'soort': SOORT[t['highway']], 'lengte': lengte})
+    groepen = []
+    for b in losse:                               # samenvoegen binnen 30 m
+        p = m(b['mid'])
+        for gr in groepen:
+            if math.dist(p, gr['p']) < 30: gr['delen'].append(b); break
+        else: groepen.append({'p': p, 'delen': [b]})
+    uit = []
+    for gr in groepen:
+        d = gr['delen']; ref = next((b['ref'] for b in d if b['ref']), None); naam = next((b['naam'] for b in d if b['naam']), None)
+        if ref and naam: label = f'Brug {ref} ({naam})'
+        elif ref: label = f'Brug {ref}'
+        elif naam: label = naam
+        else:
+            pt = Point(gr['p']); kand = sorted((n[2].distance(pt) + (0 if n[0] == 0 else 15), n[1]) for n in namen if n[2].distance(pt) < 600)
+            label = f'Brug bij {kand[0][1]}' if kand else 'Brug'
+        soorten = sorted({b['soort'] for b in d}, key=['wandelpad', 'fietspad', 'ruiterpad', 'weg'].index)
+        lon = sum(b['mid'][0] for b in d) / len(d); lat = sum(b['mid'][1] for b in d) / len(d)
+        uit.append({'naam': label, 'soort': soorten, 'lengte': round(max(b['lengte'] for b in d)), 'lon': round(lon, 6), 'lat': round(lat, 6), 'nummer': ref})
+    tel = {}
+    for b in uit: tel[b['naam']] = tel.get(b['naam'], 0) + 1
+    gezien = {}
+    for b in sorted(uit, key=lambda b: (-b['lat'], b['lon'])):       # zelfde naam: nummeren van noord naar zuid
+        if tel[b['naam']] > 1: gezien[b['naam']] = gezien.get(b['naam'], 0) + 1; b['naam'] += f" ({gezien[b['naam']]})"
+    uit.sort(key=lambda b: (b['nummer'] is None, int(b['nummer'] or 0), b['naam']))
+    for b in uit: b.pop('nummer')
+    bewaar('bruggen.json', json.dumps(uit, ensure_ascii=False, separators=(',', ':')))
+
+
+POI_QUERY = ('[out:json][timeout:90];(' +
+    'nwr["amenity"~"^(cafe|restaurant|bar|pub|biergarten|fast_food|ice_cream|bicycle_rental|boat_rental|theatre|arts_centre|community_centre|events_venue)$"]["name"]{bb};' +
+    'nwr["shop"]["name"]{bb};' +
+    'nwr["leisure"~"^(sports_centre|stadium|pitch|horse_riding|golf_course|marina|playground|swimming_area|swimming_pool|water_park|track|fitness_centre|nature_reserve|garden|sports_hall|ice_rink|bird_hide|picnic_site|dog_park)$"]["name"]{bb};' +
+    'nwr["tourism"]["name"]{bb};nwr["sport"]["name"]{bb};nwr["club"]["name"]{bb};nwr["office"]["name"]{bb};nwr["craft"]["name"]{bb};' +
+    'nwr["historic"]["name"]{bb};nwr["building"]["name"]{bb};nwr["man_made"~"^(tower|windmill|watermill)$"]["name"]{bb};' +
+    ');out center tags qt;')
+
+
+def soort_plek(t):
+    """(groep, icoon, omschrijving) voor het zoekmenu"""
+    a, l, sh, to, sp = t.get('amenity'), t.get('leisure'), t.get('shop'), t.get('tourism'), t.get('sport')
+    if t.get('club') == 'scout': return 'Spelen en natuur', '⚜️', 'Scouting'
+    if to == 'information': return None                 # informatieborden en routepunten: geen plek om naartoe te gaan
+    if a in ('cafe', 'restaurant', 'bar', 'pub', 'biergarten', 'fast_food', 'ice_cream'):
+        return 'Eten en drinken', {'ice_cream': '🍦', 'cafe': '☕', 'bar': '🍺', 'pub': '🍺', 'biergarten': '🍺'}.get(a, '🍽️'), {'cafe': 'Café', 'restaurant': 'Restaurant', 'ice_cream': 'IJs', 'fast_food': 'Snacks', 'biergarten': 'Terras'}.get(a, 'Café')
+    if a in ('bicycle_rental', 'boat_rental') or sh in ('bicycle', 'boat'):
+        return 'Ondernemers', '🚲' if 'bicycle' in (a or sh) else '🛶', 'Fietsverhuur' if 'bicycle' in (a or sh) else 'Botenverhuur'
+    if l in ('horse_riding',) or sp == 'equestrian': return 'Sport', '🐎', 'Manege / paardrijden'
+    if l in ('sports_centre', 'stadium', 'pitch', 'track', 'fitness_centre', 'sports_hall', 'ice_rink', 'golf_course', 'swimming_pool') or sp or t.get('club') == 'sport':
+        ICO = {'rowing': '🚣', 'canoe': '🛶', 'hockey': '🏑', 'field_hockey': '🏑', 'soccer': '⚽', 'tennis': '🎾', 'golf': '⛳', 'swimming': '🏊', 'athletics': '🏃', 'climbing': '🧗', 'baseball': '⚾', 'cricket': '🏏', 'rugby': '🏉', 'archery': '🏹', 'ice_skating': '⛸️', 'equestrian': '🐎', 'cycling': '🚴'}
+        NL = {'rowing': 'roeien', 'canoe': 'kanoën', 'hockey': 'hockey', 'field_hockey': 'hockey', 'soccer': 'voetbal', 'tennis': 'tennis', 'golf': 'golf', 'swimming': 'zwemmen', 'athletics': 'atletiek', 'climbing': 'klimmen', 'baseball': 'honkbal', 'cricket': 'cricket', 'rugby': 'rugby', 'archery': 'handboogschieten', 'ice_skating': 'schaatsen', 'cycling': 'wielrennen', 'korfball': 'korfbal', 'softball': 'softbal', 'running': 'hardlopen', 'climbing_adventure': 'klimbos', 'gymnastics': 'turnen', 'padel': 'padel', 'field_hockey;soccer': 'hockey', 'multi': 'diverse sporten'}
+        eerste = (sp or '').split(';')[0]
+        return 'Sport', ICO.get(eerste, '🏅'), 'Sport' + (': ' + NL.get(eerste, eerste.replace('_', ' ')) if eerste else '')
+    if l == 'marina': return 'Sport', '⛵', 'Jachthaven'
+    if to in ('camp_site', 'caravan_site'): return 'Ondernemers', '🏕️', 'Camping'
+    if to in ('hotel', 'hostel', 'guest_house'): return 'Ondernemers', '🛏️', 'Overnachten'
+    if a in ('theatre', 'arts_centre', 'events_venue', 'community_centre') or to in ('museum', 'gallery', 'artwork', 'attraction', 'viewpoint', 'zoo', 'information'):
+        return 'Bezienswaardig', {'theatre': '🎭', 'museum': '🏛️', 'artwork': '🗿', 'viewpoint': '👀', 'zoo': '🐐', 'information': 'ℹ️'}.get(a or to, '⭐'), {'theatre': 'Theater', 'museum': 'Museum', 'artwork': 'Kunstwerk', 'viewpoint': 'Uitzichtpunt', 'zoo': 'Dieren', 'information': 'Informatie', 'attraction': 'Bezienswaardigheid', 'events_venue': 'Evenementen'}.get(a or to, 'Bezienswaardig')
+    if t.get('historic'): return 'Bezienswaardig', '🏛️', 'Monument'
+    if l in ('playground', 'water_park', 'swimming_area', 'picnic_site', 'dog_park'): return 'Spelen en natuur', {'playground': '🛝', 'swimming_area': '🏖️', 'water_park': '💦', 'picnic_site': '🧺', 'dog_park': '🐕'}[l], {'playground': 'Speeltuin', 'swimming_area': 'Zwemplek', 'water_park': 'Waterspeelplaats', 'picnic_site': 'Picknickplek', 'dog_park': 'Hondenlosloopgebied'}[l]
+    if l in ('nature_reserve', 'garden', 'bird_hide'): return 'Spelen en natuur', '🌿' if l != 'bird_hide' else '🐦', {'nature_reserve': 'Natuurgebied', 'garden': 'Tuin', 'bird_hide': 'Vogelkijkhut'}[l]
+    if sh or t.get('office') or t.get('craft'): return 'Ondernemers', '🏪', 'Bedrijf'
+    if t.get('man_made'): return 'Bezienswaardig', '🗼', 'Toren'
+    if t.get('building'): return 'Gebouwen', '🏠', 'Gebouw'
+    return None
+
+
+WEG_NAMEN = re.compile(r'^(oefenveld|veld \d+.*|.+ veld|kantoor amsterdamse bos|startpunt .*|raadhuis amstelveen)$', re.I)
+
+
+def schoon_plekken(uit, strikt_binnen):
+    """Rommel eruit: losse sportvelden, informatieborden, dubbele namen; bedrijven en gebouwen alleen echt in het Bos."""
+    schoon, gezien = [], set()
+    for p in uit:
+        if WEG_NAMEN.match(p['naam']) or re.search(r'\d{4}$', p['naam']) and '.' in p['naam']: continue
+        if p['sub'] == 'Informatie': continue
+        if p['groep'] in ('Gebouwen',) or p['sub'] == 'Bedrijf':
+            if not strikt_binnen(p['lon'], p['lat']): continue
+        if p['naam'].lower().endswith('groep') and p['groep'] == 'Bezienswaardig': p.update(groep='Spelen en natuur', ico='⚜️', sub='Scouting')
+        sleutel = p['naam'].lower().replace(' ', '')
+        if sleutel in gezien: continue
+        gezien.add(sleutel); schoon.append(p)
+    return schoon
+
+
+def bak_plekken():
+    """Bedrijven, sport, horeca en bezienswaardigheden met een naam, binnen het Bos (± 50 m marge)."""
+    from shapely.geometry import shape, Point, Polygon
+    from shapely.ops import unary_union
+    els = overpass(POI_QUERY.replace('{bb}', f'({BB_TXT})'))['elements']
+    osm = json.load(open(os.path.join(DATA, 'osm.json'), encoding='utf-8'))['elementen']
+    vl = [shape(g).buffer(0) for g in json.load(open(os.path.join(DATA, 'grens.json')))['geometrieen']]
+    vl += [Polygon(el['g']).buffer(0) for el in osm if (el.get('tags') or {}).get('name') == 'Schinkelbos' and el.get('g') and len(el['g']) > 3]
+    gebied = unary_union(vl).buffer(0.0007)
+    uit, gezien = [], set()
+    for el in els:
+        t = el.get('tags') or {}
+        lon, lat = (el['lon'], el['lat']) if 'lon' in el else (el.get('center', {}).get('lon'), el.get('center', {}).get('lat'))
+        if lon is None or not gebied.contains(Point(lon, lat)): continue
+        s = soort_plek(t)
+        if not s or t.get('name') in ('Amsterdamse Bos', 'Schinkelbos'): continue
+        groep, ico, sub = s
+        sleutel = t['name'].lower()
+        dubbel = next((p for p in uit if p['naam'].lower() == sleutel and abs(p['lat'] - lat) < 0.002 and abs(p['lon'] - lon) < 0.003), None)
+        if dubbel:
+            if dubbel['groep'] == 'Gebouwen' and groep != 'Gebouwen': dubbel.update(groep=groep, ico=ico, sub=sub)
+            continue
+        uit.append({'naam': t['name'], 'groep': groep, 'ico': ico, 'sub': sub, 'lon': round(lon, 6), 'lat': round(lat, 6),
+                    **({'web': t.get('website') or t.get('contact:website')} if (t.get('website') or t.get('contact:website')) else {})})
+    strikt = unary_union(vl)
+    uit = schoon_plekken(uit, lambda lon, lat: strikt.contains(Point(lon, lat)))
+    volg = ['Eten en drinken', 'Ondernemers', 'Sport', 'Bezienswaardig', 'Spelen en natuur', 'Gebouwen']
+    uit.sort(key=lambda p: (volg.index(p['groep']), p['naam'].lower()))
+    if len(uit) < 10: raise RuntimeError(f'verdacht weinig plekken: {len(uit)}')
+    bewaar('plekken.json', json.dumps(uit, ensure_ascii=False, separators=(',', ':')))
+
+
 if __name__ == '__main__':
     mislukt = []
     for naam, f in [('grens', bak_grens), ('ahn', bak_ahn), ('osm', bak_osm)]:
         print(naam + '…')
         try: f()
         except Exception as e: print(f'  {naam} niet gelukt: {e}'); mislukt.append(naam)
+    for naam, f in [('bruggen', bak_bruggen), ('plekken', bak_plekken)]:
+        print(naam + '…')
+        try: f()
+        except Exception as e: print(f'  {naam} niet gelukt: {e}')
     if len(mislukt) == 3: sys.exit(1)
