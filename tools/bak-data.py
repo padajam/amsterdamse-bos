@@ -237,6 +237,8 @@ POI_QUERY = ('[out:json][timeout:90];(' +
 def soort_plek(t):
     """(groep, icoon, omschrijving) voor het zoekmenu"""
     a, l, sh, to, sp = t.get('amenity'), t.get('leisure'), t.get('shop'), t.get('tourism'), t.get('sport')
+    if t.get('club') == 'scout': return 'Spelen en natuur', '⚜️', 'Scouting'
+    if to == 'information': return None                 # informatieborden en routepunten: geen plek om naartoe te gaan
     if a in ('cafe', 'restaurant', 'bar', 'pub', 'biergarten', 'fast_food', 'ice_cream'):
         return 'Eten en drinken', {'ice_cream': '🍦', 'cafe': '☕', 'bar': '🍺', 'pub': '🍺', 'biergarten': '🍺'}.get(a, '🍽️'), {'cafe': 'Café', 'restaurant': 'Restaurant', 'ice_cream': 'IJs', 'fast_food': 'Snacks', 'biergarten': 'Terras'}.get(a, 'Café')
     if a in ('bicycle_rental', 'boat_rental') or sh in ('bicycle', 'boat'):
@@ -244,7 +246,7 @@ def soort_plek(t):
     if l in ('horse_riding',) or sp == 'equestrian': return 'Sport', '🐎', 'Manege / paardrijden'
     if l in ('sports_centre', 'stadium', 'pitch', 'track', 'fitness_centre', 'sports_hall', 'ice_rink', 'golf_course', 'swimming_pool') or sp or t.get('club') == 'sport':
         ICO = {'rowing': '🚣', 'canoe': '🛶', 'hockey': '🏑', 'field_hockey': '🏑', 'soccer': '⚽', 'tennis': '🎾', 'golf': '⛳', 'swimming': '🏊', 'athletics': '🏃', 'climbing': '🧗', 'baseball': '⚾', 'cricket': '🏏', 'rugby': '🏉', 'archery': '🏹', 'ice_skating': '⛸️', 'equestrian': '🐎', 'cycling': '🚴'}
-        NL = {'rowing': 'roeien', 'canoe': 'kanoën', 'hockey': 'hockey', 'field_hockey': 'hockey', 'soccer': 'voetbal', 'tennis': 'tennis', 'golf': 'golf', 'swimming': 'zwemmen', 'athletics': 'atletiek', 'climbing': 'klimmen', 'baseball': 'honkbal', 'cricket': 'cricket', 'rugby': 'rugby', 'archery': 'handboogschieten', 'ice_skating': 'schaatsen', 'cycling': 'wielrennen', 'korfball': 'korfbal', 'softball': 'softbal'}
+        NL = {'rowing': 'roeien', 'canoe': 'kanoën', 'hockey': 'hockey', 'field_hockey': 'hockey', 'soccer': 'voetbal', 'tennis': 'tennis', 'golf': 'golf', 'swimming': 'zwemmen', 'athletics': 'atletiek', 'climbing': 'klimmen', 'baseball': 'honkbal', 'cricket': 'cricket', 'rugby': 'rugby', 'archery': 'handboogschieten', 'ice_skating': 'schaatsen', 'cycling': 'wielrennen', 'korfball': 'korfbal', 'softball': 'softbal', 'running': 'hardlopen', 'climbing_adventure': 'klimbos', 'gymnastics': 'turnen', 'padel': 'padel', 'field_hockey;soccer': 'hockey', 'multi': 'diverse sporten'}
         eerste = (sp or '').split(';')[0]
         return 'Sport', ICO.get(eerste, '🏅'), 'Sport' + (': ' + NL.get(eerste, eerste.replace('_', ' ')) if eerste else '')
     if l == 'marina': return 'Sport', '⛵', 'Jachthaven'
@@ -259,6 +261,24 @@ def soort_plek(t):
     if t.get('man_made'): return 'Bezienswaardig', '🗼', 'Toren'
     if t.get('building'): return 'Gebouwen', '🏠', 'Gebouw'
     return None
+
+
+WEG_NAMEN = re.compile(r'^(oefenveld|veld \d+.*|.+ veld|kantoor amsterdamse bos|startpunt .*|raadhuis amstelveen)$', re.I)
+
+
+def schoon_plekken(uit, strikt_binnen):
+    """Rommel eruit: losse sportvelden, informatieborden, dubbele namen; bedrijven en gebouwen alleen echt in het Bos."""
+    schoon, gezien = [], set()
+    for p in uit:
+        if WEG_NAMEN.match(p['naam']) or re.search(r'\d{4}$', p['naam']) and '.' in p['naam']: continue
+        if p['sub'] == 'Informatie': continue
+        if p['groep'] in ('Gebouwen',) or p['sub'] == 'Bedrijf':
+            if not strikt_binnen(p['lon'], p['lat']): continue
+        if p['naam'].lower().endswith('groep') and p['groep'] == 'Bezienswaardig': p.update(groep='Spelen en natuur', ico='⚜️', sub='Scouting')
+        sleutel = p['naam'].lower().replace(' ', '')
+        if sleutel in gezien: continue
+        gezien.add(sleutel); schoon.append(p)
+    return schoon
 
 
 def bak_plekken():
@@ -285,6 +305,8 @@ def bak_plekken():
             continue
         uit.append({'naam': t['name'], 'groep': groep, 'ico': ico, 'sub': sub, 'lon': round(lon, 6), 'lat': round(lat, 6),
                     **({'web': t.get('website') or t.get('contact:website')} if (t.get('website') or t.get('contact:website')) else {})})
+    strikt = unary_union(vl)
+    uit = schoon_plekken(uit, lambda lon, lat: strikt.contains(Point(lon, lat)))
     volg = ['Eten en drinken', 'Ondernemers', 'Sport', 'Bezienswaardig', 'Spelen en natuur', 'Gebouwen']
     uit.sort(key=lambda p: (volg.index(p['groep']), p['naam'].lower()))
     if len(uit) < 10: raise RuntimeError(f'verdacht weinig plekken: {len(uit)}')

@@ -90,3 +90,10 @@ Gras met maaistrepen, graspolletjes en bloempjes; bosgrond met bladerbollen; wat
 ## Bruggen en gebouwen in 3D
 - **Bruggen** (vanaf zoom 15) staan op de echte plek en lengte uit OpenStreetMap, in de stijl van Piet Kramer: houten bruggen voor voet-, fiets- en ruiterpaden met een licht gebogen dek op stalen liggers, witte houten leuningen en rode kapjes op de hoofdbalusters; over wegen een betonnen brug met bakstenen borstwering, stenen dekplaat en smeedijzeren leuning (functies `bouwBrug` en `zetBruggen` in `wereld.js`).
 - **Gebouwen** (vanaf zoom 15) in maquettestijl: in het Bos donker gebeitst hout met een glasstrook, kleine gebouwen met een zadeldak van riet of donkere pannen, grote met een plat dak, witte daklijst en overstek (zoals De Boshalte en de Ridammerhoeve op Street View). Rond het Bos: baksteen met witte raamstroken per verdieping (`bouwHuis`). Van verder weg blijven de eenvoudige blokjes.
+
+## Plekken zoeken, Voedselbos en soepel rondkijken
+- **Plekken**: een uitklapmenu waarin je ook kunt typen (pijltjes + Enter werken ook). Erin: De Boswinkel, Bloesempark, Schinkelbos, Boswachterij, Houtwerf, Voedselbos, horeca, ondernemers, sport, bezienswaardigheden en alle 111 bruggen. Kiezen = ernaartoe vliegen met een kaartje.
+  - `data/bruggen.json` en `data/plekken.json` komen uit OpenStreetMap (wekelijks bijgewerkt door de Action).
+  - `data/eigen-plekken.json` is met de hand: zet hier plekken bij die niet (goed) in OpenStreetMap staan. Dit bestand wordt nooit overschreven.
+- **Voedselbos** (naast de geitenboerderij): rand, verhoogde bedden met fruitstruiken en groente en het houten hok voor vrijwilligers op palen, getekend naar een luchtfoto (`VOEDSELBOS` en `zetVoedselbos` in `wereld.js`).
+- **Rondkijken** is soepeler: draaien gebeurt één keer per beeldje, de camera loopt na loslaten even uit, en op de telefoon pakt de browser het vegen niet meer over.
