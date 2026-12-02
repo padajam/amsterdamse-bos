@@ -78,6 +78,13 @@
     .rij { display:flex; align-items:center; gap:12px; width:100%; border:0; background:var(--licht); border-radius:14px; padding:10px 12px; margin:6px 0; font:inherit; color:var(--inkt); text-align:left; cursor:pointer; min-height:52px; }
     .rij.actief { background:var(--geel); }
     .rij[hidden] { display:none; }
+    #ik-blok { margin:4px 0 12px; } .ik-knoppen { display:flex; gap:8px; } .ik-knoppen .rij { margin:0; padding:9px 10px; gap:8px; } .ik-knoppen .ico { font-size:22px; width:26px; }
+    .ik-knoppen .rij.aan { background:var(--geel); }
+    .ik-stip { width:22px; height:22px; border-radius:50%; background:#1e88e5; border:3px solid #fff; box-shadow:0 0 0 0 rgba(30,136,229,.55), 0 2px 6px rgba(0,0,0,.35); animation:ik-puls 2s infinite; position:relative; }
+    body.ik-wijzen #map .maplibregl-canvas { cursor:crosshair !important; }
+    .ik-stip.zelf { background:#f39c12; animation:none; cursor:grab; }
+    .ik-stip::after { content:'Jij'; position:absolute; left:50%; top:-22px; transform:translateX(-50%); background:#fff; color:#1b3a1f; font:700 11px/1 'Amsterdam Sans', sans-serif; padding:3px 6px; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,.25); white-space:nowrap; }
+    @keyframes ik-puls { 0% { box-shadow:0 0 0 0 rgba(30,136,229,.55), 0 2px 6px rgba(0,0,0,.35); } 70% { box-shadow:0 0 0 16px rgba(30,136,229,0), 0 2px 6px rgba(0,0,0,.35); } 100% { box-shadow:0 0 0 0 rgba(30,136,229,0), 0 2px 6px rgba(0,0,0,.35); } }
     #plek-zoek-blok { position:relative; margin:4px 0 10px; }
     .zoek-kop { display:block; font-weight:700; font-size:14px; margin:0 0 6px; }
     .zoek-veld { display:flex; align-items:center; background:var(--licht); border-radius:14px; border:2px solid transparent; }
@@ -212,6 +219,13 @@
     </div>
     <div class="pane" id="pane-plekken">
       <button class="rij" id="wandel"><span class="ico">🥾</span><span class="rt"><b>Wandel in het Bos</b><small>Kijk rond vanaf de grond</small></span></button>
+      <div id="ik-blok">
+        <span class="zoek-kop">🧍 Waar ben ik?</span>
+        <div class="ik-knoppen">
+          <button type="button" class="rij" id="ik-gps"><span class="ico">📡</span><span class="rt"><b>Mijn locatie</b><small>Met de gps van je telefoon</small></span></button>
+          <button type="button" class="rij" id="ik-zelf"><span class="ico">👆</span><span class="rt"><b>Wijs zelf aan</b><small>Tik op de kaart waar je bent</small></span></button>
+        </div>
+      </div>
       <div id="plek-zoek-blok">
         <label for="plek-zoek" class="zoek-kop">📍 Ga naar een plek, bedrijf of brug</label>
         <div class="zoek-veld">
@@ -345,7 +359,6 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl());
 map.on('pitch', () => document.body.classList.toggle('gekanteld', map.getPitch() > 40));
-map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }));
 
 let bomen;
 map.on('load', async () => {
@@ -800,6 +813,64 @@ document.getElementById('boswinkel-knop').addEventListener('click', () => {
 document.getElementById('schinkel').addEventListener('click', () => {
   map.flyTo({ center:[4.8082, 52.2996], zoom:16.8, pitch:60, bearing:-20, duration:3500 });
 });
+/* ---------- waar ben ik? live locatie (gps) of zelf aanwijzen ---------- */
+window.BosIk = (() => {
+  let marker = null, el = null, kijker = null, volgen = false, eerste = true, wijzen = false;
+  const gpsKnop = () => document.getElementById('ik-gps'), zelfKnop = () => document.getElementById('ik-zelf');
+  const MIDDEN = [4.835, 52.319];
+  const inHetBos = (lon, lat) => typeof inBosGrens === 'function' && window.grensMasker ? inBosGrens(lon, lat) : (lon > 4.775 && lon < 4.885 && lat > 52.275 && lat < 52.35);
+  const km = (lon, lat) => Math.hypot((lon - MIDDEN[0]) * 68000, (lat - MIDDEN[1]) * 111320) / 1000;
+  function cirkel(lon, lat, r) { const ring = []; for (let i = 0; i <= 32; i++) { const a = i / 32 * 2 * Math.PI; ring.push([lon + Math.cos(a) * r / 68000, lat + Math.sin(a) * r / 111320]); } return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] }; }
+  function zetNauwkeurigheid(lon, lat, r) {
+    const d = r ? cirkel(lon, lat, Math.min(r, 500)) : { type: 'FeatureCollection', features: [] };
+    if (map.getSource('ik-cirkel')) map.getSource('ik-cirkel').setData(d);
+    else { map.addSource('ik-cirkel', { type: 'geojson', data: d }); map.addLayer({ id: 'ik-cirkel', type: 'fill', source: 'ik-cirkel', paint: { 'fill-color': '#1e88e5', 'fill-opacity': 0.12 } }); }
+  }
+  function zet(lon, lat, nauw, zelf) {
+    if (!marker) { el = document.createElement('div'); el.className = 'ik-stip'; el.title = 'Hier ben jij';
+      marker = new maplibregl.Marker({ element: el, draggable: false }).setLngLat([lon, lat]).addTo(map);
+      marker.on('dragend', () => { const p = marker.getLngLat(); zetNauwkeurigheid(p.lng, p.lat, 0); }); }
+    el.classList.toggle('zelf', !!zelf); marker.setDraggable(!!zelf); marker.setLngLat([lon, lat]);
+    zetNauwkeurigheid(lon, lat, zelf ? 0 : nauw);
+  }
+  function stopGps() { if (kijker != null) navigator.geolocation.clearWatch(kijker); kijker = null; volgen = false; const k = gpsKnop(); if (k) k.classList.remove('aan'); }
+  function gps() {
+    if (kijker != null) { stopGps(); toonTip('📡 Je locatie wordt niet meer gevolgd.'); return; }
+    if (!('geolocation' in navigator)) { toonTip('Dit apparaat kan geen locatie geven. Tik op "Wijs zelf aan".', 7000); return; }
+    eerste = true; volgen = true; gpsKnop() && gpsKnop().classList.add('aan');
+    toonTip('📡 Even je locatie zoeken…', 5000);
+    kijker = navigator.geolocation.watchPosition(pos => {
+      const { longitude: lon, latitude: lat, accuracy } = pos.coords;
+      if (!inHetBos(lon, lat)) {
+        if (eerste) toonTip(`🧭 Je bent nu niet in het Bos (± ${km(lon, lat) < 1 ? 'vlakbij' : Math.round(km(lon, lat)) + ' km verderop'}). Je stip verschijnt zodra je er bent.`, 9000);
+        eerste = false; if (marker && !el.classList.contains('zelf')) { marker.remove(); marker = null; zetNauwkeurigheid(0, 0, 0); } return;
+      }
+      zet(lon, lat, accuracy, false);
+      if (eerste || volgen) map.easeTo({ center: [lon, lat], zoom: eerste ? Math.max(map.getZoom(), 17.3) : map.getZoom(), duration: eerste ? 2500 : 800 });
+      if (eerste) toonTip('🧍 Daar ben je! De blauwe stip loopt met je mee.', 6000);
+      eerste = false;
+      if (window.BosApp && BosApp.log) BosApp.log('locatie', 'gps');
+    }, fout => {
+      stopGps();
+      toonTip(fout.code === 1 ? '🔒 Je locatie mag niet gebruikt worden. Zet locatie aan in je browser, of tik op "Wijs zelf aan".' : 'Je locatie kon niet gevonden worden. Probeer het buiten nog eens, of tik op "Wijs zelf aan".', 9000);
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+  map.on('dragstart', () => { volgen = false; });                 // zelf schuiven = niet meer automatisch meebewegen
+  function zelf() {
+    stopGps(); sluitBlad(); wijzen = true; document.body.classList.add('ik-wijzen');
+    toonTip('👆 Tik op de kaart waar je nu bent. Daarna kun je je stip nog verslepen.', 9000);
+  }
+  map.on('click', e => {
+    if (!wijzen) return;
+    wijzen = false; document.body.classList.remove('ik-wijzen'); window.BosIkGezet = Date.now();
+    zet(e.lngLat.lng, e.lngLat.lat, 0, true);
+    toonTip(inHetBos(e.lngLat.lng, e.lngLat.lat) ? '🧍 Je staat op de kaart. Versleep je stip als het niet klopt.' : '🧭 Dat is buiten het Bos, maar je stip staat er.', 6000);
+    if (window.BosApp && BosApp.log) BosApp.log('locatie', 'zelf');
+  });
+  document.getElementById('ik-gps').addEventListener('click', () => { sluitBlad(); gps(); });
+  document.getElementById('ik-zelf').addEventListener('click', zelf);
+  return { gps, zelf };
+})();
 /* ---------- zoekmenu Plekken: uitklapmenu waarin je ook kunt typen (plekken en alle bruggen) ---------- */
 (() => {
   const invoer = document.getElementById('plek-zoek'), lijst = document.getElementById('plek-lijst'), open = document.getElementById('plek-open');

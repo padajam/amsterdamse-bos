@@ -97,3 +97,18 @@ Gras met maaistrepen, graspolletjes en bloempjes; bosgrond met bladerbollen; wat
   - `data/eigen-plekken.json` is met de hand: zet hier plekken bij die niet (goed) in OpenStreetMap staan. Dit bestand wordt nooit overschreven.
 - **Voedselbos** (naast de geitenboerderij): rand, verhoogde bedden met fruitstruiken en groente en het houten hok voor vrijwilligers op palen, getekend naar een luchtfoto (`VOEDSELBOS` en `zetVoedselbos` in `wereld.js`).
 - **Rondkijken** is soepeler: draaien gebeurt één keer per beeldje, de camera loopt na loslaten even uit, en op de telefoon pakt de browser het vegen niet meer over.
+
+## Water onder bruggen, gebouwen per soort, aantikken, je eigen plek en insluiten
+- **Bruggen**: onder een brug wordt geen weg of pad meer getekend en het water loopt door (OpenStreetMap laat het water vaak bij een brug stoppen; `maakBrugWater` vult dat aan, alleen als er aan beide kanten water is).
+- **Gebouwen**: alle gebouwen in en rond het Bos staan in `data/gebouwen.json` (wekelijks bijgewerkt). Elk gebouw krijgt een stijl die past bij de plek die erin zit: horeca (houten paviljoen met terras en parasols), sport (wit clubhuis met vlaggenmast), manege (rode stal met zadeldak), botenhuis (groen met grote deuren), boerderij (baksteen met rieten dak), overkapping (palen met dak). Staat een plek nergens in een gebouw, dan komt er een klein paviljoen bij (`soortGebouw`, `bouwHuis`, `koppelPlekken` in `wereld.js`).
+- **Aantikken**: tik op een brug, gebouw of plek en je ziet wat het is, met een link naar de website als die bekend is.
+- **Waar ben ik?**: de 📍-knop rechts, of onder Plekken: *Mijn locatie* (gps, de blauwe stip loopt mee) of *Wijs zelf aan* (tik op de kaart, daarna kun je de oranje stip verslepen). Ben je niet in het Bos, dan zegt de kaart hoe ver weg je bent.
+- **Insluiten** (bijv. in Drupal): met `?embed=1`, of vanzelf in een iframe, opent de kaart meteen, zonder startscherm en zonder inlogknop.
+
+### In Drupal zetten
+Plak deze code in een blok of veld met tekstformaat *Full HTML* (of gebruik een iframe-veld):
+```html
+<iframe src="https://padajam.github.io/amsterdamse-bos/?embed=1" title="3D-kaart van het Amsterdamse Bos"
+  style="width:100%;height:80vh;min-height:520px;border:0;border-radius:12px" allow="geolocation; fullscreen" allowfullscreen loading="lazy"></iframe>
+```
+`allow="geolocation"` is nodig voor *Mijn locatie*. Filtert de editor het `<iframe>` weg, vraag de beheerder van de site om iframes van `padajam.github.io` toe te staan.
