@@ -747,7 +747,8 @@
     const g = new THREE.SphereGeometry(r, 7, 5); g.scale(sx || 1, sy || 1, sz || 1); g.translate(x, y, z); return { geo: g, kleur };
   }
 
-  const MAX_ZWAM = 700, MAX_BOMEN = 5000, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 2800, MAX_MENSEN = 170, MAX_KOEIEN = 12, MAX_LELIES = 320, MAX_GRAS = 3200;
+  const BOMEN_VANAF = 12.8;                // vanaf deze zoom staan er bomen; verder uitgezoomd groter en verder uit elkaar (maquette)
+  const MAX_ZWAM = 700, MAX_BOMEN = 6500, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 2800, MAX_MENSEN = 170, MAX_KOEIEN = 12, MAX_LELIES = 320, MAX_GRAS = 3200;
   const HUID = [0xf6d3b5, 0xe9b88f, 0xcf9467, 0xa86c42, 0x7c4c2d, 0x51301d];
   const HAAR = [0x1d1510, 0x3b2a1e, 0x6b4426, 0xb98a4b, 0xdcb85e, 0xa13c1f, 0x9a9a9a, 0xe9e9e9, 0x111111, 0x7a5230];
   const SHIRT = [0xe8483e, 0x3f7de8, 0xf2c230, 0x3fb86a, 0xe66bb7, 0xf28a2a, 0x8a62e0, 0x2fb5b5, 0xffffff, 0x2c3e50, 0xc0392b, 0x9bd14a];
@@ -1034,7 +1035,9 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const b = map.getBounds(), w = Math.max(b.getWest(), BB.w), e = Math.min(b.getEast(), BB.o), s = Math.max(b.getSouth(), BB.z), n = Math.min(b.getNorth(), BB.n);
     if (e <= w || n <= s) return;
     const breedte = (e - w) * M_LON, hoogteM = (n - s) * M_LAT;
-    const stap = Math.max(12, Math.sqrt(breedte * hoogteM / MAX_BOMEN)), dLat = stap / M_LAT, dLon = stap / M_LON;
+    const ver = map.getZoom() < 15.5;          // van verre: ongeveer de helft is bos, dus dichter strooien
+    const stap = Math.max(12, Math.sqrt(breedte * hoogteM / MAX_BOMEN * (ver ? 0.5 : 1))), dLat = stap / M_LAT, dLon = stap / M_LON;
+    const groot = Math.max(1, Math.min(3, Math.pow(2, (15.5 - map.getZoom()) * 0.62)));     // uitgezoomd: grotere bomen (boomgroepen), zodat het Bos een Bos blijft
     let aantal = 0;
     for (let iy = Math.floor(s / dLat); iy <= Math.ceil(n / dLat) && aantal < MAX_BOMEN * 1.3; iy++) {
       for (let ix = Math.floor(w / dLon); ix <= Math.ceil(e / dLon); ix++) {
@@ -1043,7 +1046,8 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         if (lon < w || lon > e || lat < s || lat > n) continue;
         if (!masker.hout.get(lon, lat) || (masker.water && masker.water.get(lon, lat)) || (masker.pad && masker.pad.get(lon, lat)) || !binnenBos(lon, lat)) continue;
         const [x, y] = naarMeters(lon, lat);
-        lijst.push({ x, y, lon, lat, h: 11 + rnd(h, 3) * 10, r: Math.min(stap * 0.5, 2.4 + rnd(h, 4) * 2), naald: rnd(h, 5) < 0.2, zaad: h });
+        const r = ver ? Math.max((2.4 + rnd(h, 4) * 2) * groot, stap * (0.48 + rnd(h, 4) * 0.14)) : Math.min(stap * 0.55, 2.4 + rnd(h, 4) * 2);
+        lijst.push({ x, y, lon, lat, h: ver ? r * (2.6 + rnd(h, 3) * 1.4) : 11 + rnd(h, 3) * 10, r, naald: rnd(h, 5) < 0.2, zaad: h, ver });
         aantal++;
         if (struiken && rnd(h, 12) < 0.3 && struiken.length < MAX_STRUIKEN) struiken.push({ x: x + (rnd(h, 13) - 0.5) * stap, y: y + (rnd(h, 14) - 0.5) * stap, lon, lat, s: 0.9 + rnd(h, 15) * 1.1, zaad: h });
       }
@@ -1447,6 +1451,7 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   function updateWoud() {
     if (!sc) return;
     const lijst = [], struiken = [], bloemen = [], gras = [], z = map.getZoom(), S = moment.s, T = window.Tijd;
+    if (z >= BOMEN_VANAF && z < 15.5) strooi(lijst, null, bloemen, gras);      // van verder weg: alleen het bos als geheel
     if (z >= 15.5) {
       if (typeof bomen !== 'undefined' && bomen) for (const f of bomen.punten.features) {
         const p = f.properties, [x, y] = naarMeters(p.lon, p.lat);
@@ -1462,7 +1467,8 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     for (let i = 0; i < n; i++) {
       const t = lijst[i], z0 = hoogte(t.lon, t.lat) - (t.kers ? 0.3 : 0), stamH = t.h * 0.42, rot = rnd(t.zaad, 8) * 6.28, r = t.r, hoog = t.naald ? 1.7 : 0.95, smal = t.naald ? 0.72 : 1;
       let bl = S && !t.naald ? 0.06 + 0.94 * Math.max(0, Math.min(1, (S.blad - 0.05) / 0.85)) : 1;
-      if (t.kers && S) bl = Math.max(bl, 0.35 + 0.65 * S.bloesem);       // bloesem vult de kroon       // bladerdek: kaal in de winter
+      if (t.kers && S) bl = Math.max(bl, 0.35 + 0.65 * S.bloesem);
+      if (t.ver) bl = Math.max(bl, 0.6);          // van verre ook in de winter een kroon (kale takken zie je niet)       // bloesem vult de kroon       // bladerdek: kaal in de winter
       dummy.position.set(t.x, t.y, z0 - 0.8); dummy.rotation.set(0, 0, rot); dummy.scale.set(0.35 + r * 0.1, 0.35 + r * 0.1, stamH + r * 0.4 + 0.8); dummy.updateMatrix(); stam.setMatrixAt(i, dummy.matrix);
       dummy.position.set(t.x, t.y, z0 + stamH + r * 0.55 * hoog); dummy.scale.set(r * smal * bl, r * smal * bl, r * hoog * (0.55 + 0.45 * bl)); dummy.updateMatrix(); kroon.setMatrixAt(i, dummy.matrix);
       if (!t.naald) { dummy.scale.set(r * 0.9, r * 0.9, r * hoog * 0.95); dummy.updateMatrix(); takken.setMatrixAt(nt++, dummy.matrix); }
@@ -1525,7 +1531,7 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         const z = map.getZoom(), mc = maplibregl.MercatorCoordinate.fromLngLat([ORIGIN.lon, ORIGIN.lat], 0), s = mc.meterInMercatorCoordinateUnits();
         const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
         camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(l);
-        sc.kroon.visible = sc.stam.visible = sc.schaduw.visible = sc.takken.visible = z >= 15.5;
+        sc.kroon.visible = sc.stam.visible = sc.schaduw.visible = sc.takken.visible = z >= BOMEN_VANAF;
         sc.boswinkel.visible = z >= 15; sc.park.visible = z >= 15; sc.bruggen.visible = sc.huizen.visible = z >= 15; sc.voedsel.visible = z >= 15.5;
         sc.zwamHoed.visible = sc.zwamSteel.visible = z >= 17.2;
         sc.struik.visible = sc.bloem.visible = z >= 16.8;
