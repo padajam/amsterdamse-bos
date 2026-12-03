@@ -175,9 +175,9 @@
     const wijziging = { status }; if (status === 'doorgezonden') wijziging.doorgezonden_op = new Date().toISOString();
     try {
       const r = await api('/rest/v1/feedback?id=eq.' + encodeURIComponent(f.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(wijziging) });
-      if (!r.ok) throw new Error();
+      if (!r.ok) { let m = ''; try { const j = await r.json(); m = j.message || ''; } catch (x) {} throw new Error(m); }
       Object.assign(f, wijziging); werkMenuBij(); tekenFeedback();
-    } catch (e) { Object.assign(f, oud); alert('Verplaatsen lukte niet. Is migratie-mappen.sql uitgevoerd?'); }
+    } catch (e) { Object.assign(f, oud); alert('Verplaatsen lukte niet. Voer supabase/migratie-mappen.sql uit in Supabase (SQL Editor).' + (e.message ? '\n\nMelding van Supabase: ' + e.message : '')); }
   }
   async function verwijder(f) {
     if (!confirm('“' + f.titel + '” definitief verwijderen? Dit kan niet ongedaan worden gemaakt.')) return;
