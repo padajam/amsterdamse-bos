@@ -747,6 +747,7 @@
     const g = new THREE.SphereGeometry(r, 7, 5); g.scale(sx || 1, sy || 1, sz || 1); g.translate(x, y, z); return { geo: g, kleur };
   }
 
+  const BOOM_BASIS = 12;                  // fijnste boomrooster in meters
   const BOMEN_VANAF = 12.8;                // vanaf deze zoom staan er bomen; verder uitgezoomd groter en verder uit elkaar (maquette)
   const MAX_ZWAM = 700, MAX_BOMEN = 6500, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 2800, MAX_MENSEN = 170, MAX_KOEIEN = 12, MAX_LELIES = 320, MAX_GRAS = 3200;
   const HUID = [0xf6d3b5, 0xe9b88f, 0xcf9467, 0xa86c42, 0x7c4c2d, 0x51301d];
@@ -1036,21 +1037,33 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (e <= w || n <= s) return;
     const breedte = (e - w) * M_LON, hoogteM = (n - s) * M_LAT;
     const ver = map.getZoom() < 15.5;          // van verre: ongeveer de helft is bos, dus dichter strooien
-    const stap = Math.max(12, Math.sqrt(breedte * hoogteM / MAX_BOMEN * (ver ? 0.5 : 1))), dLat = stap / M_LAT, dLon = stap / M_LON;
-    const groot = Math.max(1, Math.min(3, Math.pow(2, (15.5 - map.getZoom()) * 0.62)));     // uitgezoomd: grotere bomen (boomgroepen), zodat het Bos een Bos blijft
-    let aantal = 0;
-    for (let iy = Math.floor(s / dLat); iy <= Math.ceil(n / dLat) && aantal < MAX_BOMEN * 1.3; iy++) {
+    // Vaste roosters van 12, 24, 48 ... m die in elkaar passen: elke boom van een grof rooster is ook een boom van het fijnere.
+    // Zo blijven bomen bij schuiven en zoomen op hun plek staan; inzoomen voegt alleen bomen toe.
+    const gewenst = Math.sqrt(breedte * hoogteM / MAX_BOMEN * (ver ? 0.5 : 1));
+    const L = Math.max(0, Math.ceil(Math.log2(gewenst / BOOM_BASIS) - 0.25)), stap = BOOM_BASIS * Math.pow(2, L);
+    const dLat = stap / M_LAT, dLon = stap / M_LON, bLat = BOOM_BASIS / M_LAT, bLon = BOOM_BASIS / M_LON;
+    const zoomStap = Math.round(map.getZoom() * 2) / 2;      // grootte verandert in stapjes, niet bij elke beweging
+    const groot = Math.max(1, Math.min(3, Math.pow(2, (15.5 - zoomStap) * 0.62)));     // uitgezoomd: grotere bomen (boomgroepen), zodat het Bos een Bos blijft
+    const ruimte = Math.max(0, MAX_BOMEN - lijst.length), kandidaten = [];
+    for (let iy = Math.floor(s / dLat); iy <= Math.ceil(n / dLat) && kandidaten.length < ruimte * 3; iy++) {
       for (let ix = Math.floor(w / dLon); ix <= Math.ceil(e / dLon); ix++) {
-        const h = hash(ix + '_' + iy + '_' + Math.round(stap));
-        const lon = (ix + 0.2 + rnd(h, 1) * 0.6) * dLon, lat = (iy + 0.2 + rnd(h, 2) * 0.6) * dLat;
+        let bx = ix, by = iy;                   // daal af naar één basisvak: steeds een vast gekozen kwart
+        for (let l = L; l > 0; l--) { const k = Math.floor(rnd(hash('n' + l + '_' + bx + '_' + by), 1) * 4); bx = bx * 2 + (k & 1); by = by * 2 + (k >> 1); }
+        const h = hash(bx + '_' + by + '_' + BOOM_BASIS);
+        const lon = (bx + 0.2 + rnd(h, 1) * 0.6) * bLon, lat = (by + 0.2 + rnd(h, 2) * 0.6) * bLat;
         if (lon < w || lon > e || lat < s || lat > n) continue;
         if (!masker.hout.get(lon, lat) || (masker.water && masker.water.get(lon, lat)) || (masker.pad && masker.pad.get(lon, lat)) || !binnenBos(lon, lat)) continue;
         const [x, y] = naarMeters(lon, lat);
         const r = ver ? Math.max((2.4 + rnd(h, 4) * 2) * groot, stap * (0.48 + rnd(h, 4) * 0.14)) : Math.min(stap * 0.55, 2.4 + rnd(h, 4) * 2);
-        lijst.push({ x, y, lon, lat, h: ver ? r * (2.6 + rnd(h, 3) * 1.4) : 11 + rnd(h, 3) * 10, r, naald: rnd(h, 5) < 0.2, zaad: h, ver });
-        aantal++;
-        if (struiken && rnd(h, 12) < 0.3 && struiken.length < MAX_STRUIKEN) struiken.push({ x: x + (rnd(h, 13) - 0.5) * stap, y: y + (rnd(h, 14) - 0.5) * stap, lon, lat, s: 0.9 + rnd(h, 15) * 1.1, zaad: h });
+        kandidaten.push({ x, y, lon, lat, h: ver ? r * (2.6 + rnd(h, 3) * 1.4) : 11 + rnd(h, 3) * 10, r, naald: rnd(h, 5) < 0.2, zaad: h, ver, orde: rnd(h, 20) });
       }
+    }
+    // te veel? dan vallen steeds dezelfde bomen af (op vaste volgorde), in plaats van een strook aan de rand
+    if (kandidaten.length > ruimte) { kandidaten.sort((a, b) => a.orde - b.orde); kandidaten.length = ruimte; }
+    for (const t of kandidaten) {
+      lijst.push(t);
+      const h = t.zaad;
+      if (struiken && rnd(h, 12) < 0.3 && struiken.length < MAX_STRUIKEN) struiken.push({ x: t.x + (rnd(h, 13) - 0.5) * stap, y: t.y + (rnd(h, 14) - 0.5) * stap, lon: t.lon, lat: t.lat, s: 0.9 + rnd(h, 15) * 1.1, zaad: h });
     }
     if (!struiken) return;
     // open grond: bloemen en soms een struik, op een fijner rooster
