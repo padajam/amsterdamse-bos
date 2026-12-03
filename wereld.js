@@ -768,7 +768,8 @@
   }
 
   const BOOM_BASIS = 12;
-  const OVERGANG_TOT = 16.6;               // tot deze zoom krimpen de boomgroepen geleidelijk naar losse bomen                  // fijnste boomrooster in meters
+  const OVERGANG_TOT = 16.6;
+  const KROON_MAX = 6;                    // grootste kroonstraal (m) van ver, zo groot als de grootste echte bomen               // tot deze zoom krimpen de boomgroepen geleidelijk naar losse bomen                  // fijnste boomrooster in meters
   const BOMEN_VANAF = 12.8;                // vanaf deze zoom staan er bomen; verder uitgezoomd groter en verder uit elkaar (maquette)
   const MAX_ZWAM = 700, MAX_BOMEN = 6500, MAX_EENDEN = 200, MAX_BANKEN = 800, MAX_STRUIKEN = 2200, MAX_BLOEMEN = 2800, MAX_MENSEN = 170, MAX_KOEIEN = 12, MAX_LELIES = 320, MAX_GRAS = 3200;
   const HUID = [0xf6d3b5, 0xe9b88f, 0xcf9467, 0xa86c42, 0x7c4c2d, 0x51301d];
@@ -1076,8 +1077,8 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         if (lon < w || lon > e || lat < s || lat > n) continue;
         if (!masker.hout.get(lon, lat) || (masker.water && masker.water.get(lon, lat)) || (masker.pad && masker.pad.get(lon, lat)) || !binnenBos(lon, lat)) continue;
         const [x, y] = naarMeters(lon, lat);
-        const rVer = Math.max((2.4 + rnd(h, 4) * 2) * groot, stap * (0.48 + rnd(h, 4) * 0.14)), rLos = Math.min(stap * 0.55, 2.4 + rnd(h, 4) * 2);
-        const r = rLos + (rVer - rLos) * v, hoog = (11 + rnd(h, 3) * 10) * (1 - v) + rVer * (2.6 + rnd(h, 3) * 1.4) * v;
+        const rLos = Math.min(stap * 0.55, 2.4 + rnd(h, 4) * 2), rVer = Math.min(KROON_MAX, Math.max(rLos * groot, stap * (0.4 + rnd(h, 4) * 0.12)));
+        const r = rLos + (rVer - rLos) * v, hoog = (11 + rnd(h, 3) * 10) * (1 - v) + Math.max(11, rVer * (2.4 + rnd(h, 3) * 1.2)) * v;
         kandidaten.push({ x, y, lon, lat, h: hoog, r, naald: rnd(h, 5) < 0.2, zaad: h, ver: v, orde: rnd(h, 20) });
       }
     }
